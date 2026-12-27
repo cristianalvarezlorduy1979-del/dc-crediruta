@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Ban, CheckCircle, Plus, Search } from 'lucide-react';
+import { Ban, CheckCircle, MapPin, Plus, Search } from 'lucide-react';
 import { apiRequest, formatMoney } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
@@ -15,6 +15,8 @@ interface ClientItem {
   phone: string;
   address: string;
   referenceNotes?: string;
+  latitude?: number | null;
+  longitude?: number | null;
   routeId: string | null;
   routeOrder: number;
   creditLimit: number;
@@ -174,7 +176,23 @@ export const ClientsPage: React.FC = () => {
                 <tr key={c.id} className="hover:bg-slate-50">
                   <td className="px-4 py-3">
                     <div className="font-semibold text-slate-900">{c.fullName}</div>
-                    <div className="text-xs text-slate-500">{c.address}</div>
+                    <div className="text-xs text-slate-500 flex items-center gap-1.5">
+                      <span>{c.address}</span>
+                      <a
+                        href={
+                          c.latitude && c.longitude
+                            ? `https://www.google.com/maps?q=${c.latitude},${c.longitude}`
+                            : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.address)}`
+                        }
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-0.5 text-blue-600 hover:underline font-medium"
+                        title={c.latitude && c.longitude ? 'Abrir ubicación GPS exacta' : 'Buscar dirección en Google Maps'}
+                      >
+                        <MapPin className="w-3 h-3" />
+                        {c.latitude && c.longitude ? 'GPS' : 'Mapa'}
+                      </a>
+                    </div>
                   </td>
                   <td className="px-4 py-3">
                     <div className="text-slate-900">{c.documentId}</div>

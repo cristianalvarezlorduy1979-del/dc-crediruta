@@ -7,13 +7,8 @@ const API_URL_KEY = 'crediruta_mobile_api_url';
 // En producción apunta al dominio oficial en Cloudflare + Netcup:
 export const PRODUCTION_API_URL = 'https://dccrediruta.dcasesoriaslatam.com/api';
 
-// En emulador Android 10.0.2.2 apunta al localhost de tu PC; en iOS Simulator es localhost.
-// Para apuntar a producción o a tu IP local, cámbialo desde el botón "Configurar IP del servidor" en el login.
-const DEFAULT_API_URL = __DEV__
-  ? Platform.OS === 'android'
-    ? 'http://10.0.2.2:4000/api'
-    : 'http://localhost:4000/api'
-  : PRODUCTION_API_URL;
+// Apunta por defecto al servidor en producción (puede cambiarse desde "Configurar IP del servidor" en el login).
+const DEFAULT_API_URL = PRODUCTION_API_URL;
 
 let cachedToken: string | null = null;
 let cachedApiUrl: string = DEFAULT_API_URL;

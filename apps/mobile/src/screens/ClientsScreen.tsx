@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { apiRequest } from '../api/client';
 import { COLORS } from '../theme/colors';
+import { captureCurrentGps, openMapsNavigation } from '../utils/actions';
 
 interface ClientItem {
   id: string;
@@ -20,6 +21,8 @@ interface ClientItem {
   documentId: string;
   phone: string;
   address: string;
+  latitude?: number | null;
+  longitude?: number | null;
   route: { id: string; name: string } | null;
 }
 
@@ -29,11 +32,14 @@ export const ClientsScreen: React.FC = () => {
   const [search, setSearch] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [showModal, setShowModal] = useState(false);
+  const [gpsLoading, setGpsLoading] = useState(false);
   const [form, setForm] = useState({
     fullName: '',
     documentId: '',
     phone: '',
     address: '',
+    latitude: null as number | null,
+    longitude: null as number | null,
   });
 
   const loadClients = useCallback(async () => {
@@ -57,6 +63,34 @@ export const ClientsScreen: React.FC = () => {
     loadClients();
   }, [loadClients]);
 
+  const handleCaptureGpsForForm = async () => {
+    setGpsLoading(true);
+    try {
+      const coords = await captureCurrentGps();
+      if (coords) {
+        setForm((prev) => ({ ...prev, latitude: coords.latitude, longitude: coords.longitude }));
+        Alert.alert('GPS capturado', `Lat: ${coords.latitude}, Lng: ${coords.longitude}`);
+      }
+    } finally {
+      setGpsLoading(false);
+    }
+  };
+
+  const handleUpdateClientGps = async (client: ClientItem) => {
+    const coords = await captureCurrentGps();
+    if (!coords) return;
+    try {
+      await apiRequest(`/clients/${client.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(coords),
+      });
+      Alert.alert('Ubicación guardada', `GPS actualizado para ${client.fullName}`);
+      loadClients();
+    } catch (err) {
+      Alert.alert('Error', (err as Error).message);
+    }
+  };
+
   const handleCreate = async () => {
     try {
       await apiRequest('/clients', {
@@ -67,7 +101,14 @@ export const ClientsScreen: React.FC = () => {
         }),
       });
       setShowModal(false);
-      setForm({ fullName: '', documentId: '', phone: '', address: '' });
+      setForm({
+        fullName: '',
+        documentId: '',
+        phone: '',
+        address: '',
+        latitude: null,
+        longitude: null,
+      });
       loadClients();
     } catch (err) {
       Alert.alert('Error', (err as Error).message);
@@ -101,7 +142,27 @@ export const ClientsScreen: React.FC = () => {
               Doc: {item.documentId} • Tel: {item.phone}
             </Text>
             <Text style={styles.meta}>{item.address}</Text>
-            {item.route && <Text style={styles.routeTag}>{item.route.name}</Text>}
+            <View style={styles.footerRow}>
+              {item.route ? <Text style={styles.routeTag}>{item.route.name}</Text> : <View />}
+              <View style={styles.gpsActions}>
+                <TouchableOpacity
+                  style={styles.gpsPill}
+                  onPress={() => handleUpdateClientGps(item)}
+                >
+                  <Ionicons name="locate" size={14} color={COLORS.primary} />
+                  <Text style={styles.gpsPillText}>
+                    {item.latitude ? 'Actualizar GPS' : 'Guardar GPS'}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.mapPill}
+                  onPress={() => openMapsNavigation(item.address, item.latitude, item.longitude)}
+                >
+                  <Ionicons name="map-outline" size={14} color="#fff" />
+                  <Text style={styles.mapPillText}>Ir</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
           </View>
         )}
       />
@@ -135,6 +196,20 @@ export const ClientsScreen: React.FC = () => {
               value={form.address}
               onChangeText={(v) => setForm({ ...form, address: v })}
             />
+            <TouchableOpacity
+              style={styles.gpsBtn}
+              disabled={gpsLoading}
+              onPress={handleCaptureGpsForForm}
+            >
+              <Ionicons name="location" size={16} color={COLORS.primary} />
+              <Text style={{ color: COLORS.primary, fontWeight: '700', fontSize: 13 }}>
+                {gpsLoading
+                  ? 'Obteniendo GPS...'
+                  : form.latitude
+                  ? `GPS listo (${form.latitude}, ${form.longitude})`
+                  : 'Capturar ubicación GPS actual'}
+              </Text>
+            </TouchableOpacity>
             <View style={styles.modalActions}>
               <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowModal(false)}>
                 <Text>Cancelar</Text>
@@ -179,9 +254,14 @@ const styles = StyleSheet.create({
   },
   name: { fontSize: 15, fontWeight: '700', color: COLORS.text },
   meta: { fontSize: 12, color: COLORS.muted, marginTop: 2 },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 10,
+    gap: 8,
+  },
   routeTag: {
-    alignSelf: 'flex-start',
-    marginTop: 6,
     fontSize: 11,
     fontWeight: '600',
     color: COLORS.primary,
@@ -190,6 +270,28 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 8,
   },
+  gpsActions: { flexDirection: 'row', gap: 6 },
+  gpsPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  gpsPillText: { fontSize: 11, fontWeight: '600', color: COLORS.primary },
+  mapPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: COLORS.primary,
+  },
+  mapPillText: { fontSize: 11, fontWeight: '700', color: '#fff' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'flex-end' },
   modalCard: { backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, gap: 10 },
   modalTitle: { fontSize: 18, fontWeight: '800', marginBottom: 6 },
@@ -200,7 +302,18 @@ const styles = StyleSheet.create({
     padding: 11,
     backgroundColor: '#f8fafc',
   },
-  modalActions: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  gpsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: 10,
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+  },
+  modalActions: { flexDirection: 'row', gap: 10, marginTop: 6 },
   cancelBtn: {
     flex: 1,
     paddingVertical: 12,

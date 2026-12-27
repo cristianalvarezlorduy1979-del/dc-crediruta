@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, DollarSign, Download } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, DollarSign, Download, MessageCircle } from 'lucide-react';
 import { apiRequest, downloadExcelFile, formatMoney } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
@@ -69,6 +69,19 @@ export const OverduePage: React.FC = () => {
     } finally {
       setBusyId(null);
     }
+  };
+
+  const sendWhatsAppReminder = (item: OverdueItem) => {
+    const phoneDigits = item.client.phone.replace(/\D/g, '');
+    const msg =
+      `Hola ${item.client.fullName}, le saludamos de *${settings.companyName}*.\n` +
+      `Le recordamos que su cuota #${item.installmentNumber} del préstamo *${item.loanCode}* venció el ${item.dueDate} (${item.daysLate} días de atraso).\n` +
+      `Valor vencido + mora: *${formatMoney(item.totalDue, sym)}*.\n` +
+      `Quedamos atentos para coordinar su pago.`;
+    const url = phoneDigits
+      ? `https://wa.me/${phoneDigits}?text=${encodeURIComponent(msg)}`
+      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(url, '_blank');
   };
 
   return (
@@ -158,7 +171,14 @@ export const OverduePage: React.FC = () => {
                     {formatMoney(item.pendingLateFee, sym)}
                   </div>
                 </td>
-                <td className="px-4 py-3 text-right space-x-2">
+                <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+                  <button
+                    onClick={() => sendWhatsAppReminder(item)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold"
+                    title="Enviar recordatorio por WhatsApp"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                  </button>
                   {item.pendingLateFee > 0 && (
                     <button
                       disabled={busyId === item.installmentId}

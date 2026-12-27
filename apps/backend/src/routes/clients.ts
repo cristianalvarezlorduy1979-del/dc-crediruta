@@ -66,6 +66,8 @@ const clientSchema = z.object({
   phone: z.string().min(5),
   address: z.string().min(3),
   referenceNotes: z.string().optional(),
+  latitude: z.number().nullable().optional(),
+  longitude: z.number().nullable().optional(),
   routeId: z.string().nullable().optional(),
   routeOrder: z.number().int().min(0).optional(),
   creditLimit: z.number().positive().optional(),
@@ -99,6 +101,8 @@ router.post('/', async (req, res) => {
       phone: parsed.data.phone,
       address: parsed.data.address,
       referenceNotes: parsed.data.referenceNotes,
+      latitude: parsed.data.latitude ?? null,
+      longitude: parsed.data.longitude ?? null,
       routeId: parsed.data.routeId || null,
       routeOrder: routeOrder ?? 0,
       creditLimit: parsed.data.creditLimit ?? 5000,
@@ -110,17 +114,30 @@ router.post('/', async (req, res) => {
 });
 
 router.patch('/:id', async (req, res) => {
-  const { fullName, documentId, phone, address, referenceNotes, routeId, routeOrder, creditLimit, blocked } =
-    req.body;
+  const {
+    fullName,
+    documentId,
+    phone,
+    address,
+    referenceNotes,
+    latitude,
+    longitude,
+    routeId,
+    routeOrder,
+    creditLimit,
+    blocked,
+  } = req.body;
 
   const updated = await prisma.client.update({
-    where: { id: req.params.id },
+    where: { id: String(req.params.id) },
     data: {
       ...(fullName !== undefined ? { fullName } : {}),
       ...(documentId !== undefined ? { documentId } : {}),
       ...(phone !== undefined ? { phone } : {}),
       ...(address !== undefined ? { address } : {}),
       ...(referenceNotes !== undefined ? { referenceNotes } : {}),
+      ...(latitude !== undefined ? { latitude: latitude === null ? null : Number(latitude) } : {}),
+      ...(longitude !== undefined ? { longitude: longitude === null ? null : Number(longitude) } : {}),
       ...(routeId !== undefined ? { routeId: routeId || null } : {}),
       ...(routeOrder !== undefined ? { routeOrder: Number(routeOrder) } : {}),
       ...(creditLimit !== undefined ? { creditLimit: Number(creditLimit) } : {}),

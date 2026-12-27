@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { apiRequest, formatMoney } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { COLORS } from '../theme/colors';
+import { openMapsNavigation, openWhatsAppMessage } from '../utils/actions';
 
 interface OverdueItem {
   installmentId: string;
@@ -24,7 +25,14 @@ interface OverdueItem {
   totalDue: number;
   loanId: string;
   loanCode: string;
-  client: { id: string; fullName: string; phone: string; address: string };
+  client: {
+    id: string;
+    fullName: string;
+    phone: string;
+    address: string;
+    latitude?: number | null;
+    longitude?: number | null;
+  };
 }
 
 export const OverdueScreen: React.FC = () => {
@@ -53,6 +61,14 @@ export const OverdueScreen: React.FC = () => {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const sendReminder = (item: OverdueItem) => {
+    const msg =
+      `Hola ${item.client.fullName}, le recordamos que la cuota #${item.installmentNumber} de su préstamo *${item.loanCode}* venció el ${item.dueDate} (${item.daysLate} días de atraso).\n` +
+      `Total vencido + mora: *${formatMoney(item.totalDue, currencySymbol)}*.\n` +
+      `Por favor confírmenos horario para pasar a cobrar.`;
+    openWhatsAppMessage(item.client.phone, msg);
+  };
 
   const handlePayFull = (item: OverdueItem) => {
     Alert.alert(
@@ -121,14 +137,28 @@ export const OverdueScreen: React.FC = () => {
 
             <View style={styles.actions}>
               <TouchableOpacity
-                style={styles.callBtn}
+                style={styles.iconBtn}
                 onPress={() => Linking.openURL(`tel:${item.client.phone}`)}
               >
-                <Ionicons name="call" size={15} color={COLORS.primary} />
-                <Text style={{ color: COLORS.primary, fontWeight: '600' }}>Llamar</Text>
+                <Ionicons name="call" size={16} color={COLORS.primary} />
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.waBtn} onPress={() => sendReminder(item)}>
+                <Ionicons name="logo-whatsapp" size={16} color="#16a34a" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.iconBtn}
+                onPress={() =>
+                  openMapsNavigation(
+                    item.client.address,
+                    item.client.latitude,
+                    item.client.longitude
+                  )
+                }
+              >
+                <Ionicons name="navigate" size={16} color={COLORS.primary} />
               </TouchableOpacity>
               <TouchableOpacity style={styles.payBtn} onPress={() => handlePayFull(item)}>
-                <Text style={{ color: '#fff', fontWeight: '700' }}>Cobrar Total Vencido</Text>
+                <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>Cobrar Vencido</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -167,16 +197,25 @@ const styles = StyleSheet.create({
   },
   detail: { fontSize: 12, fontWeight: '600', color: COLORS.text },
   total: { fontSize: 13, fontWeight: '800', color: COLORS.text },
-  actions: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  callBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 14,
+  actions: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  iconBtn: {
+    paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  waBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+    backgroundColor: '#f0fdf4',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   payBtn: {
     flex: 1,
@@ -184,5 +223,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 10,
     alignItems: 'center',
+    justifyContent: 'center',
   },
 });

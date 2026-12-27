@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Calculator, DollarSign, Eye, Plus, X } from 'lucide-react';
+import { Calculator, DollarSign, Eye, MessageCircle, Plus, Printer, X } from 'lucide-react';
 import { apiRequest, formatMoney } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
@@ -174,6 +174,50 @@ export const LoansPage: React.FC = () => {
     });
     await openDetail(selectedLoan.id);
     loadLoans();
+  };
+
+  const openWhatsAppReceipt = (p: LoanDetail['payments'][number]) => {
+    if (!selectedLoan) return;
+    const phoneDigits = selectedLoan.client.phone.replace(/\D/g, '');
+    const msg =
+      `🧾 *Comprobante de Pago — ${settings.companyName}*\n` +
+      `Recibo: ${p.receiptNumber}\n` +
+      `Cliente: ${selectedLoan.client.fullName}\n` +
+      `Préstamo: ${selectedLoan.code}\n` +
+      `Monto abonado: ${formatMoney(p.amount, sym)} (${p.paymentMethod === 'CASH' ? 'Efectivo' : 'Transferencia'})\n` +
+      `Saldo pendiente actual: ${formatMoney(selectedLoan.remainingAmount, sym)}\n` +
+      `Fecha: ${new Date(p.paidAt).toLocaleString()}\n` +
+      `¡Gracias por su pago!`;
+    const url = phoneDigits
+      ? `https://wa.me/${phoneDigits}?text=${encodeURIComponent(msg)}`
+      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(url, '_blank');
+  };
+
+  const printReceipt = (p: LoanDetail['payments'][number]) => {
+    if (!selectedLoan) return;
+    const win = window.open('', '_blank', 'width=420,height=600');
+    if (!win) return;
+    win.document.write(`
+      <html><head><title>Recibo ${p.receiptNumber}</title>
+      <style>body{font-family:monospace;padding:20px;max-width:320px;margin:0 auto}h2{margin:0 0 6px}hr{border:none;border-top:1px dashed #333;margin:10px 0}.row{display:flex;justify-content:space-between;margin:4px 0}</style>
+      </head><body>
+      <h2>${settings.companyName}</h2>
+      <div>Comprobante de Pago</div><hr/>
+      <div class="row"><span>Recibo:</span><strong>${p.receiptNumber}</strong></div>
+      <div class="row"><span>Fecha:</span><span>${new Date(p.paidAt).toLocaleString()}</span></div>
+      <div class="row"><span>Cliente:</span><span>${selectedLoan.client.fullName}</span></div>
+      <div class="row"><span>Préstamo:</span><span>${selectedLoan.code}</span></div><hr/>
+      <div class="row"><span>A Mora:</span><span>${formatMoney(p.appliedToLateFee, sym)}</span></div>
+      <div class="row"><span>A Interés:</span><span>${formatMoney(p.appliedToInterest, sym)}</span></div>
+      <div class="row"><span>A Capital:</span><span>${formatMoney(p.appliedToPrincipal, sym)}</span></div><hr/>
+      <div class="row"><strong>TOTAL PAGADO:</strong><strong>${formatMoney(p.amount, sym)}</strong></div>
+      <div class="row"><span>Saldo pendiente:</span><strong>${formatMoney(selectedLoan.remainingAmount, sym)}</strong></div><hr/>
+      <p style="text-align:center;font-size:12px">Cobrador: ${p.collector.name}<br/>¡Gracias por su pago!</p>
+      <script>window.print();</script>
+      </body></html>
+    `);
+    win.document.close();
   };
 
   const freqLabel: Record<string, string> = {
@@ -604,6 +648,48 @@ export const LoansPage: React.FC = () => {
                 </table>
               </div>
             </div>
+
+            {selectedLoan.payments.length > 0 && (
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 mb-2">
+                  Historial de Recibos ({selectedLoan.payments.length})
+                </h3>
+                <div className="space-y-2 max-h-48 overflow-y-auto">
+                  {selectedLoan.payments.map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs"
+                    >
+                      <div>
+                        <span className="font-bold text-slate-900">{p.receiptNumber}</span> •{' '}
+                        <span className="font-semibold text-emerald-700">
+                          {formatMoney(p.amount, sym)}
+                        </span>{' '}
+                        <span className="text-slate-500">
+                          ({new Date(p.paidAt).toLocaleDateString()} • {p.collector.name})
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openWhatsAppReceipt(p)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => printReceipt(p)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-900 text-white font-semibold"
+                        >
+                          <Printer className="w-3.5 h-3.5" /> PDF / Imprimir
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

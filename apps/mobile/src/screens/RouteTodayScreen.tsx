@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { apiRequest, formatMoney } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { COLORS } from '../theme/colors';
+import { openMapsNavigation, openWhatsAppMessage, shareTextReceipt } from '../utils/actions';
 
 interface AgendaItem {
   loanId: string;
@@ -28,6 +29,8 @@ interface AgendaItem {
     phone: string;
     address: string;
     referenceNotes?: string;
+    latitude?: number | null;
+    longitude?: number | null;
     routeOrder: number;
   };
   route: { id: string; name: string } | null;
@@ -47,6 +50,17 @@ interface AgendaResponse {
   items: AgendaItem[];
 }
 
+interface ReceiptPreview {
+  receiptNumber: string;
+  clientName: string;
+  clientPhone: string;
+  loanCode: string;
+  amount: number;
+  method: string;
+  remainingAmount: number;
+  dateText: string;
+}
+
 export const RouteTodayScreen: React.FC = () => {
   const { user, currencySymbol, logout } = useAuth();
   const [agenda, setAgenda] = useState<AgendaResponse | null>(null);
@@ -56,6 +70,7 @@ export const RouteTodayScreen: React.FC = () => {
   const [method, setMethod] = useState<'CASH' | 'TRANSFER'>('CASH');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [receipt, setReceipt] = useState<ReceiptPreview | null>(null);
 
   const loadAgenda = useCallback(async () => {
     setRefreshing(true);
@@ -80,6 +95,17 @@ export const RouteTodayScreen: React.FC = () => {
     setNotes('');
   };
 
+  const buildReceiptText = (r: ReceiptPreview) =>
+    `🧾 *Comprobante de Pago — CrediRuta*\n` +
+    `Recibo: ${r.receiptNumber}\n` +
+    `Cliente: ${r.clientName}\n` +
+    `Préstamo: ${r.loanCode}\n` +
+    `Valor pagado: ${formatMoney(r.amount, currencySymbol)} (${r.method === 'CASH' ? 'Efectivo' : 'Transferencia'})\n` +
+    `Saldo pendiente: ${formatMoney(r.remainingAmount, currencySymbol)}\n` +
+    `Cobrador: ${user?.name || ''}\n` +
+    `Fecha: ${r.dateText}\n` +
+    `¡Gracias por su pago!`;
+
   const handleConfirmPayment = async () => {
     if (!payTarget) return;
     const numeric = Number(amount);
@@ -89,7 +115,12 @@ export const RouteTodayScreen: React.FC = () => {
     }
     setSubmitting(true);
     try {
-      const res = await apiRequest<{ receiptNumber: string; amount: number }>('/payments', {
+      const res = await apiRequest<{
+        receiptNumber: string;
+        amount: number;
+        paidAt?: string;
+        loan?: { remainingAmount: number };
+      }>('/payments', {
         method: 'POST',
         body: JSON.stringify({
           loanId: payTarget.loanId,
@@ -99,11 +130,19 @@ export const RouteTodayScreen: React.FC = () => {
           notes,
         }),
       });
+      const currentTarget = payTarget;
       setPayTarget(null);
-      Alert.alert(
-        'Cobro Registrado',
-        `Recibo: ${res.receiptNumber}\nMonto: ${formatMoney(res.amount, currencySymbol)}`
-      );
+      setReceipt({
+        receiptNumber: res.receiptNumber,
+        clientName: currentTarget.client.fullName,
+        clientPhone: currentTarget.client.phone,
+        loanCode: currentTarget.loanCode,
+        amount: res.amount,
+        method,
+        remainingAmount:
+          res.loan?.remainingAmount ?? Math.max(0, currentTarget.remainingAmount - res.amount),
+        dateText: new Date(res.paidAt || Date.now()).toLocaleString(),
+      });
       loadAgenda();
     } catch (err) {
       Alert.alert('Error al cobrar', (err as Error).message);
@@ -190,15 +229,30 @@ export const RouteTodayScreen: React.FC = () => {
 
             <View style={styles.actionsRow}>
               <TouchableOpacity
-                style={styles.callBtn}
+                style={styles.iconBtn}
                 onPress={() => Linking.openURL(`tel:${item.client.phone}`)}
               >
                 <Ionicons name="call-outline" size={16} color={COLORS.primary} />
-                <Text style={styles.callText}>Llamar</Text>
+                <Text style={styles.iconBtnText}>Llamar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.iconBtn}
+                onPress={() =>
+                  openMapsNavigation(
+                    item.client.address,
+                    item.client.latitude,
+                    item.client.longitude
+                  )
+                }
+              >
+                <Ionicons name="navigate-outline" size={16} color={COLORS.primary} />
+                <Text style={styles.iconBtnText}>
+                  {item.client.latitude ? 'GPS' : 'Mapa'}
+                </Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.payBtn} onPress={() => openPayModal(item)}>
                 <Ionicons name="cash-outline" size={16} color="#fff" />
-                <Text style={styles.payBtnText}>Registrar Cobro</Text>
+                <Text style={styles.payBtnText}>Cobrar</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -262,6 +316,52 @@ export const RouteTodayScreen: React.FC = () => {
           </View>
         </View>
       </Modal>
+
+      {/* Receipt / WhatsApp Share Modal */}
+      <Modal visible={Boolean(receipt)} transparent animationType="fade">
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.receiptHeader}>
+              <Ionicons name="checkmark-circle" size={40} color={COLORS.success} />
+              <Text style={styles.modalTitle}>¡Cobro Registrado!</Text>
+              <Text style={styles.modalSubtitle}>Recibo {receipt?.receiptNumber}</Text>
+            </View>
+
+            {receipt && (
+              <View style={styles.receiptBox}>
+                <Text style={styles.receiptLine}>Cliente: {receipt.clientName}</Text>
+                <Text style={styles.receiptLine}>Préstamo: {receipt.loanCode}</Text>
+                <Text style={styles.receiptAmount}>
+                  Pagado: {formatMoney(receipt.amount, currencySymbol)}
+                </Text>
+                <Text style={styles.receiptLine}>
+                  Saldo restante: {formatMoney(receipt.remainingAmount, currencySymbol)}
+                </Text>
+              </View>
+            )}
+
+            <TouchableOpacity
+              style={styles.waBtn}
+              onPress={() => receipt && openWhatsAppMessage(receipt.clientPhone, buildReceiptText(receipt))}
+            >
+              <Ionicons name="logo-whatsapp" size={18} color="#fff" />
+              <Text style={{ color: '#fff', fontWeight: '700' }}>Enviar Comprobante por WhatsApp</Text>
+            </TouchableOpacity>
+
+            <View style={styles.modalButtons}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={() => receipt && shareTextReceipt(buildReceiptText(receipt))}
+              >
+                <Text style={{ color: COLORS.primary, fontWeight: '600' }}>Compartir otro</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.doneBtn} onPress={() => setReceipt(null)}>
+                <Text style={{ color: '#fff', fontWeight: '700' }}>Listo</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -281,12 +381,7 @@ const styles = StyleSheet.create({
   dateText: { color: '#94a3b8', fontSize: 12, marginTop: 2 },
   logoutBtn: { padding: 8, backgroundColor: '#1e293b', borderRadius: 10 },
   kpiRow: { flexDirection: 'row', gap: 10, marginTop: 14 },
-  kpiBox: {
-    flex: 1,
-    backgroundColor: '#1e293b',
-    borderRadius: 12,
-    padding: 10,
-  },
+  kpiBox: { flex: 1, backgroundColor: '#1e293b', borderRadius: 12, padding: 10 },
   kpiLabel: { color: '#94a3b8', fontSize: 11 },
   kpiValue: { color: '#fff', fontSize: 16, fontWeight: '800', marginTop: 2 },
   empty: { textAlign: 'center', color: COLORS.muted, marginTop: 40 },
@@ -324,19 +419,19 @@ const styles = StyleSheet.create({
   smallLabel: { fontSize: 11, color: COLORS.muted },
   suggestedAmount: { fontSize: 17, fontWeight: '800', color: COLORS.success },
   balanceAmount: { fontSize: 15, fontWeight: '700', color: COLORS.text, textAlign: 'right' },
-  actionsRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  callBtn: {
+  actionsRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  iconBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 4,
     paddingVertical: 10,
-    paddingHorizontal: 14,
+    paddingHorizontal: 11,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  callText: { color: COLORS.primary, fontWeight: '600', fontSize: 13 },
+  iconBtnText: { color: COLORS.primary, fontWeight: '600', fontSize: 12 },
   payBtn: {
     flex: 1,
     flexDirection: 'row',
@@ -348,17 +443,8 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   payBtnText: { color: '#fff', fontWeight: '700', fontSize: 13 },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15,23,42,0.55)',
-    justifyContent: 'flex-end',
-  },
-  modalCard: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    padding: 20,
-  },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'flex-end' },
+  modalCard: { backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20 },
   modalTitle: { fontSize: 18, fontWeight: '800', color: COLORS.text },
   modalSubtitle: { fontSize: 13, color: COLORS.muted, marginBottom: 12 },
   label: { fontSize: 12, fontWeight: '600', color: COLORS.muted, marginTop: 10, marginBottom: 6 },
@@ -381,7 +467,7 @@ const styles = StyleSheet.create({
   },
   methodChipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
   methodText: { fontWeight: '600', color: COLORS.text },
-  modalButtons: { flexDirection: 'row', gap: 10, marginTop: 20 },
+  modalButtons: { flexDirection: 'row', gap: 10, marginTop: 14 },
   cancelBtn: {
     flex: 1,
     paddingVertical: 12,
@@ -395,6 +481,34 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 10,
     backgroundColor: COLORS.success,
+    alignItems: 'center',
+  },
+  receiptHeader: { alignItems: 'center', marginBottom: 10 },
+  receiptBox: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    gap: 4,
+    marginBottom: 14,
+  },
+  receiptLine: { fontSize: 13, color: COLORS.text },
+  receiptAmount: { fontSize: 18, fontWeight: '800', color: COLORS.success, marginVertical: 4 },
+  waBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#16a34a',
+    paddingVertical: 13,
+    borderRadius: 12,
+  },
+  doneBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    backgroundColor: COLORS.primaryDark,
     alignItems: 'center',
   },
 });

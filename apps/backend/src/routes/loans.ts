@@ -89,6 +89,8 @@ router.get('/overdue', async (req, res) => {
         fullName: inst.loan.client.fullName,
         phone: inst.loan.client.phone,
         address: inst.loan.client.address,
+        latitude: inst.loan.client.latitude,
+        longitude: inst.loan.client.longitude,
       },
       route: inst.loan.route
         ? {

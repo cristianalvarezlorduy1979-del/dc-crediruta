@@ -80,6 +80,8 @@ router.get('/today-agenda', async (req, res) => {
           phone: loan.client.phone,
           address: loan.client.address,
           referenceNotes: loan.client.referenceNotes,
+          latitude: loan.client.latitude,
+          longitude: loan.client.longitude,
           routeOrder: loan.client.routeOrder,
         },
         route: loan.route ? { id: loan.route.id, name: loan.route.name } : null,

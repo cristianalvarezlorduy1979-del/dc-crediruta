@@ -48,6 +48,8 @@ model Client {
   phone          String
   address        String
   referenceNotes String?
+  latitude       Float?
+  longitude      Float?
   routeId        String?
   route          Route?    @relation(fields: [routeId], references: [id])
   routeOrder     Int       @default(0)

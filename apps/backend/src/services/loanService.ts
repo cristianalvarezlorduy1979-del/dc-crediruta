@@ -388,5 +388,13 @@ export async function registerPayment(params: RegisterPaymentParams) {
     });
   }
 
-  return payment;
+  return {
+    ...payment,
+    loan: {
+      ...payment.loan,
+      paidAmount: totalBasePaid,
+      remainingAmount,
+      status: allPaid ? 'PAID' : anyOverdue ? 'OVERDUE' : 'ACTIVE',
+    },
+  };
 }
