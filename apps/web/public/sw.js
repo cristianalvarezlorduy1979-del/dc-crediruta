@@ -1,9 +1,9 @@
-const CACHE_NAME = 'dc-crediruta-v2';
-const APP_SHELL = ['/app', '/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE_NAME = 'dc-crediruta-v3';
+const STATIC_ICONS = ['/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).catch(() => {})
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ICONS)).catch(() => {})
   );
   self.skipWaiting();
 });
@@ -26,15 +26,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Siempre traer la versión más reciente desde red para evitar pantallas en blanco por caché vieja
   event.respondWith(
-    fetch(request)
-      .then((response) => {
-        if (response && response.status === 200 && response.type === 'basic') {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => {});
-        }
-        return response;
-      })
-      .catch(() => caches.match(request).then((cached) => cached || caches.match('/app')))
+    fetch(request).catch(() => caches.match(request))
   );
 });

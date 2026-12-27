@@ -24,6 +24,10 @@ export const InstallAppBanner: React.FC<{ compact?: boolean }> = ({ compact = fa
     const ua = window.navigator.userAgent.toLowerCase();
     setIsIOS(/iphone|ipad|ipod/.test(ua));
 
+    if (!standalone && window.location.search.includes('install=1')) {
+      setShowHelp(true);
+    }
+
     const handler = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
@@ -37,7 +41,6 @@ export const InstallAppBanner: React.FC<{ compact?: boolean }> = ({ compact = fa
   const isOnCollectorApp = window.location.pathname.startsWith('/app');
 
   const handleInstallClick = async () => {
-    // En iOS Safari, el ícono de inicio guarda la URL actual: aseguramos llevar primero a /app
     if (isIOS && !isOnCollectorApp) {
       window.location.href = '/app?install=1';
       return;
@@ -53,12 +56,6 @@ export const InstallAppBanner: React.FC<{ compact?: boolean }> = ({ compact = fa
     }
     setShowHelp(true);
   };
-
-  useEffect(() => {
-    if (window.location.search.includes('install=1')) {
-      setShowHelp(true);
-    }
-  }, []);
 
   return (
     <>
