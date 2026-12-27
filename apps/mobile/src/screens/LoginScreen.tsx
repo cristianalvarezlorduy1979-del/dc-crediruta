@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -42,10 +43,11 @@ export const LoginScreen: React.FC = () => {
     >
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.headerBox}>
-          <View style={styles.logoBadge}>
-            <Text style={styles.logoText}>CR</Text>
-          </View>
-          <Text style={styles.title}>CrediRuta Móvil</Text>
+          <Image
+            source={require('../../assets/icon.png')}
+            style={styles.logoImage}
+          />
+          <Text style={styles.title}>DC CrediRuta</Text>
           <Text style={styles.subtitle}>
             App de cobradores Android & iOS — Rutas, cobros, mora y caja diaria
           </Text>
@@ -117,16 +119,12 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.primaryDark },
   scroll: { flexGrow: 1, justifyContent: 'center', padding: 20 },
   headerBox: { alignItems: 'center', marginBottom: 24 },
-  logoBadge: {
-    width: 60,
-    height: 60,
-    borderRadius: 16,
-    backgroundColor: COLORS.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
+  logoImage: {
+    width: 84,
+    height: 84,
+    borderRadius: 20,
     marginBottom: 12,
   },
-  logoText: { color: '#fff', fontSize: 22, fontWeight: '800' },
   title: { color: '#fff', fontSize: 26, fontWeight: '800' },
   subtitle: { color: '#cbd5e1', fontSize: 13, textAlign: 'center', marginTop: 4 },
   card: {
