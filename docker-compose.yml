@@ -1,0 +1,36 @@
+# Docker Compose optimizado para Coolify (Traefik maneja los puertos 80/443 y SSL)
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.backend
+    restart: unless-stopped
+    environment:
+      - PORT=4000
+      - DATABASE_URL=file:/app/data/crediruta.db
+      - JWT_SECRET=${JWT_SECRET:-crediruta-cambia-esta-clave-en-coolify}
+      - INITIAL_ADMIN_EMAIL=${INITIAL_ADMIN_EMAIL:-admin@crediruta.com}
+      - INITIAL_ADMIN_PASSWORD=${INITIAL_ADMIN_PASSWORD:-admin123}
+    volumes:
+      - crediruta_data:/app/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.web
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    expose:
+      - "80"
+    environment:
+      - SERVICE_FQDN_WEB=${SERVICE_FQDN_WEB:-https://dccrediruta.dcasesoriaslatam.com}
+
+volumes:
+  crediruta_data:

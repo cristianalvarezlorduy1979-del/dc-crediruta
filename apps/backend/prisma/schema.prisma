@@ -1,0 +1,189 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String         @id @default(cuid())
+  name          String
+  email         String         @unique
+  passwordHash  String
+  role          String         @default("COBRADOR") // ADMIN | COBRADOR
+  phone         String?
+  active        Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  routes        Route[]        @relation("CollectorRoutes")
+  createdLoans  Loan[]         @relation("CreatedLoans")
+  payments      Payment[]      @relation("CollectorPayments")
+  cashRegisters CashRegister[] @relation("CollectorCashRegisters")
+  approvedBoxes CashRegister[] @relation("ApprovedCashRegisters")
+}
+
+model Route {
+  id            String         @id @default(cuid())
+  name          String
+  zone          String
+  description   String?
+  collectorId   String?
+  collector     User?          @relation("CollectorRoutes", fields: [collectorId], references: [id])
+  active        Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  clients       Client[]
+  loans         Loan[]
+  cashRegisters CashRegister[]
+}
+
+model Client {
+  id             String    @id @default(cuid())
+  fullName       String
+  documentId     String    @unique
+  phone          String
+  address        String
+  referenceNotes String?
+  routeId        String?
+  route          Route?    @relation(fields: [routeId], references: [id])
+  routeOrder     Int       @default(0)
+  creditLimit    Float     @default(5000)
+  blocked        Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  loans          Loan[]
+  payments       Payment[]
+}
+
+model Loan {
+  id                String        @id @default(cuid())
+  code              String        @unique
+  clientId          String
+  client            Client        @relation(fields: [clientId], references: [id])
+  routeId           String?
+  route             Route?        @relation(fields: [routeId], references: [id])
+  createdById       String
+  createdBy         User          @relation("CreatedLoans", fields: [createdById], references: [id])
+  principal         Float
+  interestRate      Float
+  interestType      String        @default("SIMPLE") // SIMPLE | FRANCES
+  frequency         String        @default("DAILY")  // DAILY | WEEKLY | BIWEEKLY | MONTHLY
+  termCount         Int
+  totalInterest     Float
+  totalAmount       Float
+  installmentAmount Float
+  paidAmount        Float         @default(0)
+  remainingAmount   Float
+  lateFeeType       String        @default("PERCENT_DAILY") // PERCENT_DAILY | PERCENT_INSTALLMENT | FIXED_DAILY | FIXED_INSTALLMENT
+  lateFeeValue      Float         @default(1)
+  graceDays         Int           @default(0)
+  skipSundays       Boolean       @default(true)
+  startDate         String        // YYYY-MM-DD
+  endDate           String        // YYYY-MM-DD
+  status            String        @default("ACTIVE") // ACTIVE | OVERDUE | PAID | DEFAULTED | CANCELLED
+  notes             String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  installments      Installment[]
+  payments          Payment[]
+}
+
+model Installment {
+  id              String    @id @default(cuid())
+  loanId          String
+  loan            Loan      @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  number          Int
+  dueDate         String    // YYYY-MM-DD
+  principalAmount Float
+  interestAmount  Float
+  totalAmount     Float
+  paidAmount      Float     @default(0)
+  lateFeeAmount   Float     @default(0)
+  lateFeePaid     Float     @default(0)
+  lateFeeWaived   Boolean   @default(false)
+  status          String    @default("PENDING") // PENDING | PARTIAL | PAID | OVERDUE
+  paidAt          DateTime?
+
+  payments        Payment[]
+
+  @@unique([loanId, number])
+}
+
+model Payment {
+  id                 String        @id @default(cuid())
+  receiptNumber      String        @unique
+  loanId             String
+  loan               Loan          @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  installmentId      String?
+  installment        Installment?  @relation(fields: [installmentId], references: [id])
+  clientId           String
+  client             Client        @relation(fields: [clientId], references: [id])
+  collectorId        String
+  collector          User          @relation("CollectorPayments", fields: [collectorId], references: [id])
+  cashRegisterId     String?
+  cashRegister       CashRegister? @relation(fields: [cashRegisterId], references: [id])
+  amount             Float
+  appliedToLateFee   Float         @default(0)
+  appliedToInterest  Float         @default(0)
+  appliedToPrincipal Float         @default(0)
+  paymentMethod      String        @default("CASH") // CASH | TRANSFER | OTHER
+  notes              String?
+  paidAt             DateTime      @default(now())
+  createdAt          DateTime      @default(now())
+}
+
+model CashRegister {
+  id              String         @id @default(cuid())
+  date            String         // YYYY-MM-DD
+  collectorId     String
+  collector       User           @relation("CollectorCashRegisters", fields: [collectorId], references: [id])
+  routeId         String?
+  route           Route?         @relation(fields: [routeId], references: [id])
+  openingBalance  Float          @default(0)
+  totalCollected  Float          @default(0)
+  totalDisbursed  Float          @default(0)
+  totalExpenses   Float          @default(0)
+  expectedBalance Float          @default(0)
+  declaredBalance Float?
+  difference      Float?
+  status          String         @default("OPEN") // OPEN | CLOSED | APPROVED
+  notes           String?
+  openedAt        DateTime       @default(now())
+  closedAt        DateTime?
+  approvedById    String?
+  approvedBy      User?          @relation("ApprovedCashRegisters", fields: [approvedById], references: [id])
+  approvedAt      DateTime?
+
+  movements       CashMovement[]
+  payments        Payment[]
+}
+
+model CashMovement {
+  id             String       @id @default(cuid())
+  cashRegisterId String
+  cashRegister   CashRegister @relation(fields: [cashRegisterId], references: [id], onDelete: Cascade)
+  type           String       // COLLECTION | DISBURSEMENT | EXPENSE | DEPOSIT | ADJUSTMENT
+  amount         Float
+  description    String
+  referenceId    String?
+  createdAt      DateTime     @default(now())
+}
+
+model AppSetting {
+  id                  String   @id @default("default")
+  companyName         String   @default("CrediRuta Finanzas")
+  currencySymbol      String   @default("$")
+  currencyCode        String   @default("USD")
+  defaultInterestRate Float    @default(20)
+  defaultInterestType String   @default("SIMPLE")
+  defaultLateFeeType  String   @default("PERCENT_DAILY")
+  defaultLateFeeValue Float    @default(1)
+  defaultGraceDays    Int      @default(1)
+  updatedAt           DateTime @updatedAt
+}

@@ -1,0 +1,336 @@
+import React, { useEffect, useState } from 'react';
+import { Ban, CheckCircle, Plus, Search } from 'lucide-react';
+import { apiRequest, formatMoney } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+
+interface RouteOption {
+  id: string;
+  name: string;
+}
+
+interface ClientItem {
+  id: string;
+  fullName: string;
+  documentId: string;
+  phone: string;
+  address: string;
+  referenceNotes?: string;
+  routeId: string | null;
+  routeOrder: number;
+  creditLimit: number;
+  blocked: boolean;
+  route: { id: string; name: string } | null;
+  loans: { id: string; code: string; remainingAmount: number; status: string }[];
+}
+
+export const ClientsPage: React.FC = () => {
+  const { settings } = useAuth();
+  const [clients, setClients] = useState<ClientItem[]>([]);
+  const [routes, setRoutes] = useState<RouteOption[]>([]);
+  const [search, setSearch] = useState('');
+  const [routeFilter, setRouteFilter] = useState('');
+  const [showModal, setShowModal] = useState(false);
+  const [error, setError] = useState('');
+
+  const [form, setForm] = useState({
+    fullName: '',
+    documentId: '',
+    phone: '',
+    address: '',
+    referenceNotes: '',
+    routeId: '',
+    creditLimit: '5000',
+  });
+
+  const loadData = async () => {
+    const qs = new URLSearchParams();
+    if (search) qs.set('search', search);
+    if (routeFilter) qs.set('routeId', routeFilter);
+    const [cList, rList] = await Promise.all([
+      apiRequest<ClientItem[]>(`/clients?${qs.toString()}`),
+      apiRequest<RouteOption[]>('/routes'),
+    ]);
+    setClients(cList);
+    setRoutes(rList);
+  };
+
+  useEffect(() => {
+    loadData();
+  }, [routeFilter]);
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    loadData();
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    try {
+      await apiRequest('/clients', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...form,
+          routeId: form.routeId || null,
+          creditLimit: Number(form.creditLimit),
+        }),
+      });
+      setShowModal(false);
+      setForm({
+        fullName: '',
+        documentId: '',
+        phone: '',
+        address: '',
+        referenceNotes: '',
+        routeId: '',
+        creditLimit: '5000',
+      });
+      loadData();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const toggleBlock = async (client: ClientItem) => {
+    await apiRequest(`/clients/${client.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ blocked: !client.blocked }),
+    });
+    loadData();
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Directorio de Clientes</h1>
+          <p className="text-sm text-slate-500">
+            Administra clientes, asignación de rutas, cupos de crédito y bloqueos
+          </p>
+        </div>
+        <button
+          onClick={() => setShowModal(true)}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm"
+        >
+          <Plus className="w-4 h-4" />
+          Nuevo Cliente
+        </button>
+      </div>
+
+      {/* Filters */}
+      <form onSubmit={handleSearch} className="bg-white p-4 rounded-xl border border-slate-200 flex flex-wrap gap-3">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar por nombre, documento, teléfono o dirección..."
+            className="w-full pl-9 pr-4 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+        <select
+          value={routeFilter}
+          onChange={(e) => setRouteFilter(e.target.value)}
+          className="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+        >
+          <option value="">Todas las rutas</option>
+          {routes.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}
+            </option>
+          ))}
+        </select>
+        <button
+          type="submit"
+          className="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
+        >
+          Buscar
+        </button>
+      </form>
+
+      {/* Table */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500 border-b border-slate-200">
+              <th className="px-4 py-3">Cliente</th>
+              <th className="px-4 py-3">Documento / Tel.</th>
+              <th className="px-4 py-3">Ruta / Orden</th>
+              <th className="px-4 py-3">Cupo</th>
+              <th className="px-4 py-3">Saldo Activo</th>
+              <th className="px-4 py-3">Estado</th>
+              <th className="px-4 py-3 text-right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {clients.map((c) => {
+              const activeDebt = c.loans
+                .filter((l) => l.status === 'ACTIVE' || l.status === 'OVERDUE')
+                .reduce((s, l) => s + l.remainingAmount, 0);
+              const isOverdue = c.loans.some((l) => l.status === 'OVERDUE');
+
+              return (
+                <tr key={c.id} className="hover:bg-slate-50">
+                  <td className="px-4 py-3">
+                    <div className="font-semibold text-slate-900">{c.fullName}</div>
+                    <div className="text-xs text-slate-500">{c.address}</div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="text-slate-900">{c.documentId}</div>
+                    <div className="text-xs text-slate-500">{c.phone}</div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="font-medium text-slate-800">{c.route?.name || 'Sin ruta'}</div>
+                    <div className="text-xs text-slate-400">Parada #{c.routeOrder}</div>
+                  </td>
+                  <td className="px-4 py-3 font-medium">
+                    {formatMoney(c.creditLimit, settings.currencySymbol)}
+                  </td>
+                  <td className="px-4 py-3 font-semibold">
+                    {formatMoney(activeDebt, settings.currencySymbol)}
+                  </td>
+                  <td className="px-4 py-3">
+                    {c.blocked ? (
+                      <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-200 text-slate-700">
+                        BLOQUEADO
+                      </span>
+                    ) : isOverdue ? (
+                      <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-700">
+                        EN MORA
+                      </span>
+                    ) : (
+                      <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">
+                        AL DÍA
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <button
+                      onClick={() => toggleBlock(c)}
+                      className={`inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 rounded-lg border ${
+                        c.blocked
+                          ? 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                          : 'border-red-200 text-red-700 hover:bg-red-50'
+                      }`}
+                    >
+                      {c.blocked ? (
+                        <>
+                          <CheckCircle className="w-3.5 h-3.5" /> Activar
+                        </>
+                      ) : (
+                        <>
+                          <Ban className="w-3.5 h-3.5" /> Bloquear
+                        </>
+                      )}
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Modal Nuevo Cliente */}
+      {showModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
+            <h2 className="text-lg font-bold text-slate-900">Registrar Nuevo Cliente</h2>
+            {error && <div className="p-3 rounded-lg bg-red-50 text-red-700 text-sm">{error}</div>}
+            <form onSubmit={handleCreate} className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Nombre completo</label>
+                <input
+                  required
+                  value={form.fullName}
+                  onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Documento / Cédula</label>
+                  <input
+                    required
+                    value={form.documentId}
+                    onChange={(e) => setForm({ ...form, documentId: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Teléfono</label>
+                  <input
+                    required
+                    value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Dirección de cobro</label>
+                <input
+                  required
+                  value={form.address}
+                  onChange={(e) => setForm({ ...form, address: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Ruta asignada</label>
+                  <select
+                    value={form.routeId}
+                    onChange={(e) => setForm({ ...form, routeId: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                  >
+                    <option value="">Sin ruta</option>
+                    {routes.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">Cupo máximo</label>
+                  <input
+                    type="number"
+                    required
+                    value={form.creditLimit}
+                    onChange={(e) => setForm({ ...form, creditLimit: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Referencias / Negocio</label>
+                <input
+                  value={form.referenceNotes}
+                  onChange={(e) => setForm({ ...form, referenceNotes: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setShowModal(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700"
+                >
+                  Guardar Cliente
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

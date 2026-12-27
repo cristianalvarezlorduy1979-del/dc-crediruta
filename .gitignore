@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Builds
+dist/
+build/
+.expo/
+web-build/
+
+# Environment & Local DB
+.env.local
+apps/backend/prisma/*.db
+apps/backend/prisma/*.db-journal
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db

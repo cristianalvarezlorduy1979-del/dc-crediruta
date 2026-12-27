@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "CrediRuta Cobradores",
+    "slug": "crediruta-cobradores",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.crediruta.cobradores"
+    },
+    "android": {
+      "package": "com.crediruta.cobradores",
+      "adaptiveIcon": {
+        "backgroundColor": "#0f172a"
+      }
+    }
+  }
+}

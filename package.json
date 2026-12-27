@@ -1,0 +1,16 @@
+{
+  "name": "credi-ruta-suite",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sistema integral de gestión de préstamos, cobros por rutas, intereses, mora, control de caja y reportes Excel (Android, iOS y Web)",
+  "scripts": {
+    "setup:backend": "npm --prefix apps/backend run db:push && npm --prefix apps/backend run db:seed",
+    "dev:backend": "npm --prefix apps/backend run dev",
+    "dev:web": "npm --prefix apps/web run dev",
+    "dev:mobile": "npm --prefix apps/mobile run start",
+    "build:shared": "npm --prefix packages/shared run build",
+    "build:backend": "npm --prefix apps/backend run build",
+    "build:web": "npm --prefix apps/web run build",
+    "test:shared": "npm --prefix packages/shared run test"
+  }
+}
