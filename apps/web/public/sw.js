@@ -1,5 +1,5 @@
-const CACHE_NAME = 'dc-crediruta-v1';
-const APP_SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE_NAME = 'dc-crediruta-v2';
+const APP_SHELL = ['/app', '/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -22,12 +22,10 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Nunca cachear llamadas a la API para tener saldos, pagos y cajas siempre en tiempo real
   if (url.pathname.startsWith('/api/')) {
     return;
   }
 
-  // Network-first con respaldo en caché para activos estáticos
   event.respondWith(
     fetch(request)
       .then((response) => {
@@ -37,6 +35,6 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(request).then((cached) => cached || caches.match('/')))
+      .catch(() => caches.match(request).then((cached) => cached || caches.match('/app')))
   );
 });

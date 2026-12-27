@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Layout } from './components/Layout';
 import { LoginPage } from './pages/LoginPage';
+import { CollectorApp } from './pages/CollectorApp';
 import { DashboardPage } from './pages/DashboardPage';
 import { RouteTodayPage } from './pages/RouteTodayPage';
 import { ClientsPage } from './pages/ClientsPage';
@@ -13,7 +14,7 @@ import { CashRegisterPage } from './pages/CashRegisterPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
-const AppRoutes: React.FC = () => {
+const AdminArea: React.FC = () => {
   const { user, loading } = useAuth();
 
   if (loading) {
@@ -28,15 +29,15 @@ const AppRoutes: React.FC = () => {
     return <LoginPage />;
   }
 
-  const isCollector = user.role === 'COBRADOR';
+  // Si un cobrador inicia sesión en la web principal, lo enviamos automáticamente a la App de Cobros (/app)
+  if (user.role === 'COBRADOR') {
+    return <Navigate to="/app" replace />;
+  }
 
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route
-          path="/"
-          element={isCollector ? <Navigate to="/my-route" replace /> : <DashboardPage />}
-        />
+        <Route path="/" element={<DashboardPage />} />
         <Route path="/my-route" element={<RouteTodayPage />} />
         <Route path="/loans" element={<LoansPage />} />
         <Route path="/overdue" element={<OverduePage />} />
@@ -45,7 +46,7 @@ const AppRoutes: React.FC = () => {
         <Route path="/cash-registers" element={<CashRegisterPage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
-        <Route path="*" element={<Navigate to={isCollector ? '/my-route' : '/'} replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
   );
@@ -55,7 +56,12 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <AppRoutes />
+        <Routes>
+          {/* App móvil dedicada de Cobros (destino oficial de la PWA instalada en Android e iOS) */}
+          <Route path="/app/*" element={<CollectorApp />} />
+          {/* Panel Administrativo Web */}
+          <Route path="/*" element={<AdminArea />} />
+        </Routes>
       </BrowserRouter>
     </AuthProvider>
   );

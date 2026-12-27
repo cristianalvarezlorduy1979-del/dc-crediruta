@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Download, Smartphone, X } from 'lucide-react';
+import { Download, ExternalLink, Smartphone, X } from 'lucide-react';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -34,7 +34,15 @@ export const InstallAppBanner: React.FC<{ compact?: boolean }> = ({ compact = fa
 
   if (isStandalone) return null;
 
+  const isOnCollectorApp = window.location.pathname.startsWith('/app');
+
   const handleInstallClick = async () => {
+    // En iOS Safari, el ícono de inicio guarda la URL actual: aseguramos llevar primero a /app
+    if (isIOS && !isOnCollectorApp) {
+      window.location.href = '/app?install=1';
+      return;
+    }
+
     if (deferredPrompt) {
       await deferredPrompt.prompt();
       const choice = await deferredPrompt.userChoice;
@@ -46,6 +54,12 @@ export const InstallAppBanner: React.FC<{ compact?: boolean }> = ({ compact = fa
     setShowHelp(true);
   };
 
+  useEffect(() => {
+    if (window.location.search.includes('install=1')) {
+      setShowHelp(true);
+    }
+  }, []);
+
   return (
     <>
       <button
@@ -54,26 +68,28 @@ export const InstallAppBanner: React.FC<{ compact?: boolean }> = ({ compact = fa
         className={
           compact
             ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-colors'
-            : 'w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors'
+            : 'w-full inline-flex items-center justify-center gap-2 py-2 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors'
         }
       >
         <Smartphone className="w-4 h-4 shrink-0" />
-        <span>Instalar App (Android / iOS)</span>
+        <span>Instalar App de Cobros (Android / iOS)</span>
       </button>
 
       {showHelp && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-left">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <img
                   src="/icons/icon-192.png"
-                  alt="DC CrediRuta"
+                  alt="DC Cobros"
                   className="w-12 h-12 rounded-xl shadow-sm"
                 />
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">Instalar DC CrediRuta</h3>
-                  <p className="text-xs text-slate-500">Acceso directo como app nativa</p>
+                  <h3 className="text-base font-bold text-slate-900">Instalar App de Cobros</h3>
+                  <p className="text-xs text-slate-500">
+                    Se abre directo en el login y ruta del cobrador
+                  </p>
                 </div>
               </div>
               <button
@@ -87,20 +103,28 @@ export const InstallAppBanner: React.FC<{ compact?: boolean }> = ({ compact = fa
             {isIOS ? (
               <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-slate-800 space-y-1.5">
                 <p className="font-bold text-blue-900">En iPhone / iPad (Safari):</p>
-                <p>1. Toca el botón <strong>Compartir</strong> (cuadro con flecha hacia arriba).</p>
-                <p>2. Desliza y selecciona <strong>"Agregar a pantalla de inicio"</strong>.</p>
-                <p>3. Pulsa <strong>Agregar</strong> y el ícono <strong>DC</strong> aparecerá en tu inicio.</p>
+                <p>1. Asegúrate de estar en la ruta <strong>/app</strong> (App de Cobros).</p>
+                <p>2. Toca el botón <strong>Compartir (⬆)</strong> abajo en Safari.</p>
+                <p>3. Selecciona <strong>&ldquo;Agregar a pantalla de inicio&rdquo;</strong> y pulsa <strong>Agregar</strong>.</p>
               </div>
             ) : (
               <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-slate-800 space-y-1.5">
                 <p className="font-bold text-blue-900">En Android (Chrome):</p>
                 <p>1. Toca los <strong>3 puntos (⋮)</strong> arriba a la derecha del navegador.</p>
-                <p>2. Selecciona <strong>"Instalar aplicación"</strong> o <strong>"Agregar a la pantalla principal"</strong>.</p>
-                <p>3. Confirma y la app quedará instalada con el ícono <strong>DC</strong>.</p>
+                <p>2. Selecciona <strong>&ldquo;Instalar aplicación&rdquo;</strong> o <strong>&ldquo;Agregar a la pantalla principal&rdquo;</strong>.</p>
+                <p>3. Se instalará la <strong>App de Cobros DC</strong> lista para entrar con usuario y contraseña.</p>
               </div>
             )}
 
             <div className="pt-2 border-t border-slate-100 flex flex-col gap-2">
+              {!isOnCollectorApp && (
+                <a
+                  href="/app"
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+                >
+                  <ExternalLink className="w-4 h-4" /> Abrir Vista App de Cobros (/app)
+                </a>
+              )}
               <a
                 href={APK_DOWNLOAD_URL}
                 target="_blank"
