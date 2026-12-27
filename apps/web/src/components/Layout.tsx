@@ -8,8 +8,8 @@ import {
   LogOut,
   MapPin,
   Menu,
-  Navigation,
   Settings,
+  UserCheck,
   Users,
   Wallet,
   X,
@@ -17,32 +17,21 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { InstallAppBanner } from './InstallAppBanner';
 
-const allNavItems = [
-  { to: '/', label: 'Resumen General', icon: LayoutDashboard, adminOnly: true },
-  { to: '/my-route', label: 'Ruta Hoy (Cobros)', icon: Navigation, adminOnly: false },
-  { to: '/loans', label: 'Préstamos e Intereses', icon: Banknote, adminOnly: false },
-  { to: '/overdue', label: 'Clientes en Mora', icon: AlertTriangle, adminOnly: false },
-  { to: '/routes', label: 'Rutas de Cobro', icon: MapPin, adminOnly: true },
-  { to: '/clients', label: 'Clientes', icon: Users, adminOnly: false },
-  { to: '/cash-registers', label: 'Control de Cajas', icon: Wallet, adminOnly: false },
-  { to: '/reports', label: 'Reportes Excel', icon: FileSpreadsheet, adminOnly: true },
-  { to: '/settings', label: 'Configuración', icon: Settings, adminOnly: true },
-];
-
-const mobileQuickTabs = [
-  { to: '/my-route', label: 'Ruta Hoy', icon: Navigation },
-  { to: '/overdue', label: 'Mora', icon: AlertTriangle },
-  { to: '/loans', label: 'Préstamos', icon: Banknote },
+const navItems = [
+  { to: '/', label: 'Resumen General', icon: LayoutDashboard },
+  { to: '/loans', label: 'Préstamos e Intereses', icon: Banknote },
+  { to: '/overdue', label: 'Clientes en Mora', icon: AlertTriangle },
+  { to: '/routes', label: 'Rutas de Cobro', icon: MapPin },
+  { to: '/collectors', label: 'Cobradores', icon: UserCheck },
   { to: '/clients', label: 'Clientes', icon: Users },
-  { to: '/cash-registers', label: 'Caja', icon: Wallet },
+  { to: '/cash-registers', label: 'Control de Cajas', icon: Wallet },
+  { to: '/reports', label: 'Reportes Excel', icon: FileSpreadsheet },
+  { to: '/settings', label: 'Configuración', icon: Settings },
 ];
 
 export const Layout: React.FC = () => {
   const { user, settings, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-
-  const isAdmin = user?.role === 'ADMIN';
-  const navItems = allNavItems.filter((item) => isAdmin || !item.adminOnly);
 
   return (
     <div className="min-h-screen flex bg-slate-50">
@@ -71,9 +60,7 @@ export const Layout: React.FC = () => {
               <div className="font-bold text-sm tracking-tight leading-tight">
                 {settings.companyName}
               </div>
-              <div className="text-[11px] text-slate-400">
-                {isAdmin ? 'Panel Administrativo' : 'App Cobrador'}
-              </div>
+              <div className="text-[11px] text-slate-400">Panel Administrativo</div>
             </div>
           </div>
           <button
@@ -113,9 +100,7 @@ export const Layout: React.FC = () => {
           <div className="flex items-center justify-between gap-2 px-1">
             <div className="min-w-0">
               <div className="text-sm font-semibold truncate">{user?.name}</div>
-              <div className="text-xs text-slate-400 truncate">
-                {isAdmin ? 'Administrador' : 'Cobrador'}
-              </div>
+              <div className="text-xs text-slate-400 truncate">Administrador</div>
             </div>
             <button
               onClick={logout}
@@ -138,11 +123,7 @@ export const Layout: React.FC = () => {
             >
               <Menu className="w-6 h-6" />
             </button>
-            <img
-              src="/icons/icon-192.png"
-              alt="DC"
-              className="w-8 h-8 rounded-lg lg:hidden"
-            />
+            <img src="/icons/icon-192.png" alt="DC" className="w-8 h-8 rounded-lg lg:hidden" />
             <span className="text-sm font-bold text-slate-800 lg:hidden">DC CrediRuta</span>
             <span className="text-sm text-slate-500 hidden lg:block">
               Sistema Integral de Gestión de Préstamos, Rutas y Cobranza
@@ -157,30 +138,9 @@ export const Layout: React.FC = () => {
           </div>
         </header>
 
-        <main className="flex-1 p-4 lg:p-8 max-w-7xl w-full mx-auto pb-20 lg:pb-8">
+        <main className="flex-1 p-4 lg:p-8 max-w-7xl w-full mx-auto">
           <Outlet />
         </main>
-
-        {/* Barra inferior estilo App Nativa en celulares (Android / iOS PWA) */}
-        <nav className="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-slate-200 flex justify-around items-center py-1.5 px-1 shadow-lg">
-          {mobileQuickTabs.map((tab) => {
-            const Icon = tab.icon;
-            return (
-              <NavLink
-                key={tab.to}
-                to={tab.to}
-                className={({ isActive }) =>
-                  `flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-semibold ${
-                    isActive ? 'text-blue-600' : 'text-slate-500'
-                  }`
-                }
-              >
-                <Icon className="w-5 h-5" />
-                <span>{tab.label}</span>
-              </NavLink>
-            );
-          })}
-        </nav>
       </div>
     </div>
   );

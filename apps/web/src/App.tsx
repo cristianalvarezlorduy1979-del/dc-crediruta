@@ -5,7 +5,7 @@ import { Layout } from './components/Layout';
 import { LoginPage } from './pages/LoginPage';
 import { CollectorApp } from './pages/CollectorApp';
 import { DashboardPage } from './pages/DashboardPage';
-import { RouteTodayPage } from './pages/RouteTodayPage';
+import { CollectorsPage } from './pages/CollectorsPage';
 import { ClientsPage } from './pages/ClientsPage';
 import { LoansPage } from './pages/LoansPage';
 import { RoutesPage } from './pages/RoutesPage';
@@ -29,7 +29,6 @@ const AdminArea: React.FC = () => {
     return <LoginPage />;
   }
 
-  // Si un cobrador inicia sesión en la web principal, lo enviamos automáticamente a la App de Cobros (/app)
   if (user.role === 'COBRADOR') {
     return <Navigate to="/app" replace />;
   }
@@ -38,10 +37,10 @@ const AdminArea: React.FC = () => {
     <Routes>
       <Route element={<Layout />}>
         <Route path="/" element={<DashboardPage />} />
-        <Route path="/my-route" element={<RouteTodayPage />} />
         <Route path="/loans" element={<LoansPage />} />
         <Route path="/overdue" element={<OverduePage />} />
         <Route path="/routes" element={<RoutesPage />} />
+        <Route path="/collectors" element={<CollectorsPage />} />
         <Route path="/clients" element={<ClientsPage />} />
         <Route path="/cash-registers" element={<CashRegisterPage />} />
         <Route path="/reports" element={<ReportsPage />} />
