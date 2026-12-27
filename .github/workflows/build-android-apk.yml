@@ -34,9 +34,11 @@ jobs:
       - name: Generate native Android project (Expo Prebuild)
         run: |
           npx expo prebuild --platform android --clean --non-interactive
+          sed -i 's/kotlin = "1\.9\.24"/kotlin = "1.9.25"/g' node_modules/@react-native/gradle-plugin/gradle/libs.versions.toml
+          sed -i "s/classpath('org.jetbrains.kotlin:kotlin-gradle-plugin')/classpath('org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.25')/g" android/build.gradle
           sed -i 's/1\.9\.24/1.9.25/g' android/build.gradle
           echo "android.kotlinVersion=1.9.25" >> android/gradle.properties
-          grep -n "kotlinVersion" android/build.gradle android/gradle.properties || true
+          cat android/build.gradle
 
       - name: Build Release APK with Gradle
         run: |
