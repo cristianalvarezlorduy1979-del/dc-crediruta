@@ -16,7 +16,9 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.crediruta.cobradores",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "DC CrediRuta usa tu ubicación GPS para guardar la dirección exacta de los clientes en ruta."
+        "NSLocationWhenInUseUsageDescription": "DC CrediRuta usa tu ubicación GPS para guardar la dirección exacta de los clientes en ruta.",
+        "NSCameraUsageDescription": "DC CrediRuta usa la cámara para tomar la foto de la casa y la cédula del cliente por ambos lados.",
+        "NSPhotoLibraryUsageDescription": "DC CrediRuta accede a tu galería para adjuntar fotos de la casa y cédula del cliente."
       }
     },
     "android": {
@@ -24,7 +26,8 @@
       "versionCode": 2,
       "permissions": [
         "ACCESS_COARSE_LOCATION",
-        "ACCESS_FINE_LOCATION"
+        "ACCESS_FINE_LOCATION",
+        "CAMERA"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",

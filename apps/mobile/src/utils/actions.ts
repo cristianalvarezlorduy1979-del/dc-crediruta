@@ -1,5 +1,6 @@
 import { Alert, Linking, Platform, Share } from 'react-native';
 import * as Location from 'expo-location';
+import * as ImagePicker from 'expo-image-picker';
 
 export async function openMapsNavigation(
   address: string,
@@ -57,4 +58,34 @@ export async function captureCurrentGps(): Promise<{ latitude: number; longitude
     latitude: Number(pos.coords.latitude.toFixed(6)),
     longitude: Number(pos.coords.longitude.toFixed(6)),
   };
+}
+
+export async function capturePhotoDataUrl(source: 'camera' | 'gallery' = 'camera'): Promise<string | null> {
+  if (source === 'camera') {
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permiso de cámara requerido', 'Autoriza la cámara para tomar las fotos obligatorias.');
+      return null;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['images'],
+      quality: 0.55,
+      base64: true,
+    });
+    if (result.canceled || !result.assets?.[0]?.base64) return null;
+    return `data:image/jpeg;base64,${result.assets[0].base64}`;
+  }
+
+  const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (status !== 'granted') {
+    Alert.alert('Permiso de galería requerido', 'Autoriza la galería para seleccionar la fotografía.');
+    return null;
+  }
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'],
+    quality: 0.55,
+    base64: true,
+  });
+  if (result.canceled || !result.assets?.[0]?.base64) return null;
+  return `data:image/jpeg;base64,${result.assets[0].base64}`;
 }

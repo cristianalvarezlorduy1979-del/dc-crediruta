@@ -50,6 +50,9 @@ model Client {
   referenceNotes String?
   latitude       Float?
   longitude      Float?
+  housePhoto     String?
+  idFrontPhoto   String?
+  idBackPhoto    String?
   routeId        String?
   route          Route?    @relation(fields: [routeId], references: [id])
   routeOrder     Int       @default(0)

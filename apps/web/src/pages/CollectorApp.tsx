@@ -24,6 +24,7 @@ import {
 import { apiRequest, formatMoney } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { InstallAppBanner } from '../components/InstallAppBanner';
+import { PhotoCaptureField } from '../components/PhotoCaptureField';
 
 type CollectorTab = 'route' | 'overdue' | 'clients' | 'cash';
 
@@ -88,6 +89,9 @@ interface ClientItem {
   address: string;
   latitude?: number | null;
   longitude?: number | null;
+  hasHousePhoto?: boolean;
+  hasIdFrontPhoto?: boolean;
+  hasIdBackPhoto?: boolean;
   route: { id: string; name: string } | null;
 }
 
@@ -265,6 +269,9 @@ export const CollectorApp: React.FC = () => {
     address: '',
     latitude: null as number | null,
     longitude: null as number | null,
+    housePhoto: '',
+    idFrontPhoto: '',
+    idBackPhoto: '',
   });
 
   const [baseAmount, setBaseAmount] = useState('1000');
@@ -423,6 +430,11 @@ export const CollectorApp: React.FC = () => {
 
   const handleCreateClient = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!clientForm.housePhoto || !clientForm.idFrontPhoto || !clientForm.idBackPhoto) {
+      showToast('Requisito obligatorio: toma foto de la casa y de la cédula por ambos lados.');
+      return;
+    }
+    setBusy(true);
     try {
       await apiRequest('/clients', {
         method: 'POST',
@@ -439,11 +451,16 @@ export const CollectorApp: React.FC = () => {
         address: '',
         latitude: null,
         longitude: null,
+        housePhoto: '',
+        idFrontPhoto: '',
+        idBackPhoto: '',
       });
-      showToast('Cliente registrado en tu ruta');
+      showToast('Cliente registrado con sus 3 fotos obligatorias');
       loadCurrentTab();
     } catch (err) {
       showToast((err as Error).message);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -1079,38 +1096,43 @@ export const CollectorApp: React.FC = () => {
         </div>
       )}
 
-      {/* Modal Nuevo Cliente */}
+      {/* Modal Nuevo Cliente con Fotos Obligatorias */}
       {showNewClient && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-end justify-center">
           <form
             onSubmit={handleCreateClient}
-            className="bg-white rounded-t-3xl max-w-lg w-full p-6 space-y-3 shadow-2xl"
+            className="bg-white rounded-t-3xl max-w-lg w-full p-5 space-y-3 shadow-2xl max-h-[92dvh] overflow-y-auto"
           >
-            <h3 className="text-lg font-bold text-slate-900">Registrar Nuevo Cliente</h3>
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-slate-900">Registrar Nuevo Cliente</h3>
+              <button type="button" onClick={() => setShowNewClient(false)}>
+                <X className="w-5 h-5 text-slate-400" />
+              </button>
+            </div>
             <input
               required
-              placeholder="Nombre completo"
+              placeholder="Nombre completo *"
               value={clientForm.fullName}
               onChange={(e) => setClientForm({ ...clientForm, fullName: e.target.value })}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
             />
             <input
               required
-              placeholder="Documento / Cédula"
+              placeholder="Documento / Cédula *"
               value={clientForm.documentId}
               onChange={(e) => setClientForm({ ...clientForm, documentId: e.target.value })}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
             />
             <input
               required
-              placeholder="Teléfono"
+              placeholder="Teléfono *"
               value={clientForm.phone}
               onChange={(e) => setClientForm({ ...clientForm, phone: e.target.value })}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
             />
             <input
               required
-              placeholder="Dirección"
+              placeholder="Dirección *"
               value={clientForm.address}
               onChange={(e) => setClientForm({ ...clientForm, address: e.target.value })}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
@@ -1129,7 +1151,29 @@ export const CollectorApp: React.FC = () => {
                 ? `GPS capturado (${clientForm.latitude}, ${clientForm.longitude})`
                 : 'Capturar ubicación GPS actual'}
             </button>
-            <div className="flex gap-2 pt-1">
+
+            <div className="pt-2 border-t border-slate-200 space-y-2.5">
+              <div className="text-[11px] font-bold uppercase text-slate-700">
+                Requisitos obligatorios (3 fotos)
+              </div>
+              <PhotoCaptureField
+                label="1. Foto de la casa / negocio"
+                value={clientForm.housePhoto}
+                onChange={(v) => setClientForm((prev) => ({ ...prev, housePhoto: v }))}
+              />
+              <PhotoCaptureField
+                label="2. Cédula — Cara Frontal"
+                value={clientForm.idFrontPhoto}
+                onChange={(v) => setClientForm((prev) => ({ ...prev, idFrontPhoto: v }))}
+              />
+              <PhotoCaptureField
+                label="3. Cédula — Cara Posterior"
+                value={clientForm.idBackPhoto}
+                onChange={(v) => setClientForm((prev) => ({ ...prev, idBackPhoto: v }))}
+              />
+            </div>
+
+            <div className="flex gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setShowNewClient(false)}
@@ -1139,9 +1183,10 @@ export const CollectorApp: React.FC = () => {
               </button>
               <button
                 type="submit"
-                className="flex-1 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold"
+                disabled={busy}
+                className="flex-1 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold disabled:opacity-60"
               >
-                Guardar
+                {busy ? 'Guardando...' : 'Guardar Cliente'}
               </button>
             </div>
           </form>

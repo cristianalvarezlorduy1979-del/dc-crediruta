@@ -26,7 +26,23 @@ router.get('/', async (req, res) => {
           }
         : {}),
     },
-    include: {
+    select: {
+      id: true,
+      fullName: true,
+      documentId: true,
+      phone: true,
+      address: true,
+      referenceNotes: true,
+      latitude: true,
+      longitude: true,
+      routeId: true,
+      routeOrder: true,
+      creditLimit: true,
+      blocked: true,
+      createdAt: true,
+      housePhoto: true,
+      idFrontPhoto: true,
+      idBackPhoto: true,
       route: { select: { id: true, name: true, collector: { select: { id: true, name: true } } } },
       loans: {
         select: { id: true, code: true, principal: true, remainingAmount: true, status: true },
@@ -35,12 +51,20 @@ router.get('/', async (req, res) => {
     orderBy: [{ routeOrder: 'asc' }, { fullName: 'asc' }],
   });
 
-  res.json(clients);
+  // No devolver las cadenas base64 pesadas en el listado general; devolver indicadores booleanos
+  const lightweight = clients.map(({ housePhoto, idFrontPhoto, idBackPhoto, ...rest }) => ({
+    ...rest,
+    hasHousePhoto: Boolean(housePhoto),
+    hasIdFrontPhoto: Boolean(idFrontPhoto),
+    hasIdBackPhoto: Boolean(idBackPhoto),
+  }));
+
+  res.json(lightweight);
 });
 
 router.get('/:id', async (req, res) => {
   const client = await prisma.client.findUnique({
-    where: { id: req.params.id },
+    where: { id: String(req.params.id) },
     include: {
       route: { include: { collector: { select: { id: true, name: true } } } },
       loans: {
@@ -60,6 +84,11 @@ router.get('/:id', async (req, res) => {
   res.json(client);
 });
 
+const photoDataSchema = z
+  .string()
+  .min(30, 'La fotografía es obligatoria')
+  .refine((val) => val.startsWith('data:image/'), 'Formato de imagen inválido');
+
 const clientSchema = z.object({
   fullName: z.string().min(2),
   documentId: z.string().min(3),
@@ -68,6 +97,9 @@ const clientSchema = z.object({
   referenceNotes: z.string().optional(),
   latitude: z.number().nullable().optional(),
   longitude: z.number().nullable().optional(),
+  housePhoto: photoDataSchema,
+  idFrontPhoto: photoDataSchema,
+  idBackPhoto: photoDataSchema,
   routeId: z.string().nullable().optional(),
   routeOrder: z.number().int().min(0).optional(),
   creditLimit: z.number().positive().optional(),
@@ -76,6 +108,15 @@ const clientSchema = z.object({
 router.post('/', async (req, res) => {
   const parsed = clientSchema.safeParse(req.body);
   if (!parsed.success) {
+    const fieldErrors = parsed.error.flatten().fieldErrors;
+    if (fieldErrors.housePhoto || fieldErrors.idFrontPhoto || fieldErrors.idBackPhoto) {
+      res.status(400).json({
+        error:
+          'Es obligatorio adjuntar la foto de la casa y las fotos de la cédula por ambos lados.',
+        details: parsed.error.flatten(),
+      });
+      return;
+    }
     res.status(400).json({ error: 'Datos de cliente inválidos', details: parsed.error.flatten() });
     return;
   }
@@ -103,6 +144,9 @@ router.post('/', async (req, res) => {
       referenceNotes: parsed.data.referenceNotes,
       latitude: parsed.data.latitude ?? null,
       longitude: parsed.data.longitude ?? null,
+      housePhoto: parsed.data.housePhoto,
+      idFrontPhoto: parsed.data.idFrontPhoto,
+      idBackPhoto: parsed.data.idBackPhoto,
       routeId: parsed.data.routeId || null,
       routeOrder: routeOrder ?? 0,
       creditLimit: parsed.data.creditLimit ?? 5000,
@@ -110,7 +154,15 @@ router.post('/', async (req, res) => {
     include: { route: { select: { id: true, name: true } } },
   });
 
-  res.status(201).json(created);
+  res.status(201).json({
+    ...created,
+    housePhoto: undefined,
+    idFrontPhoto: undefined,
+    idBackPhoto: undefined,
+    hasHousePhoto: true,
+    hasIdFrontPhoto: true,
+    hasIdBackPhoto: true,
+  });
 });
 
 router.patch('/:id', async (req, res) => {
@@ -122,6 +174,9 @@ router.patch('/:id', async (req, res) => {
     referenceNotes,
     latitude,
     longitude,
+    housePhoto,
+    idFrontPhoto,
+    idBackPhoto,
     routeId,
     routeOrder,
     creditLimit,
@@ -138,6 +193,9 @@ router.patch('/:id', async (req, res) => {
       ...(referenceNotes !== undefined ? { referenceNotes } : {}),
       ...(latitude !== undefined ? { latitude: latitude === null ? null : Number(latitude) } : {}),
       ...(longitude !== undefined ? { longitude: longitude === null ? null : Number(longitude) } : {}),
+      ...(housePhoto !== undefined ? { housePhoto } : {}),
+      ...(idFrontPhoto !== undefined ? { idFrontPhoto } : {}),
+      ...(idBackPhoto !== undefined ? { idBackPhoto } : {}),
       ...(routeId !== undefined ? { routeId: routeId || null } : {}),
       ...(routeOrder !== undefined ? { routeOrder: Number(routeOrder) } : {}),
       ...(creditLimit !== undefined ? { creditLimit: Number(creditLimit) } : {}),
@@ -146,7 +204,15 @@ router.patch('/:id', async (req, res) => {
     include: { route: { select: { id: true, name: true } } },
   });
 
-  res.json(updated);
+  res.json({
+    ...updated,
+    housePhoto: undefined,
+    idFrontPhoto: undefined,
+    idBackPhoto: undefined,
+    hasHousePhoto: Boolean(updated.housePhoto),
+    hasIdFrontPhoto: Boolean(updated.idFrontPhoto),
+    hasIdBackPhoto: Boolean(updated.idBackPhoto),
+  });
 });
 
 export default router;
