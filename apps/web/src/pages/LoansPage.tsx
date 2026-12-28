@@ -2,6 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Calculator, DollarSign, Eye, MessageCircle, Plus, Printer, X } from 'lucide-react';
 import { apiRequest, formatMoney } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import {
+  frequencyLabel,
+  installmentStatusLabel,
+  interestTypeLabel,
+  loanStatusLabel,
+} from '../utils/labels';
 
 interface LoanListItem {
   id: string;
@@ -291,10 +297,10 @@ export const LoansPage: React.FC = () => {
                 </td>
                 <td className="px-4 py-3">
                   <div className="font-medium">
-                    {l.interestType} • {l.interestRate}%
+                    {interestTypeLabel(l.interestType)} • {l.interestRate}%
                   </div>
                   <div className="text-xs text-slate-500">
-                    {freqLabel[l.frequency] || l.frequency} ({l.termCount} cuotas)
+                    {frequencyLabel(l.frequency)} ({l.termCount} cuotas)
                   </div>
                 </td>
                 <td className="px-4 py-3">
@@ -334,7 +340,7 @@ export const LoansPage: React.FC = () => {
                         : 'bg-blue-100 text-blue-700'
                     }`}
                   >
-                    {l.status === 'OVERDUE' ? 'EN MORA' : l.status === 'PAID' ? 'PAGADO' : 'ACTIVO'}
+                    {loanStatusLabel(l.status)}
                   </span>
                 </td>
                 <td className="px-4 py-3 text-right">
@@ -636,10 +642,12 @@ export const LoansPage: React.FC = () => {
                                 ? 'bg-emerald-100 text-emerald-700'
                                 : inst.status === 'OVERDUE'
                                 ? 'bg-red-100 text-red-700'
+                                : inst.status === 'PARTIAL'
+                                ? 'bg-amber-100 text-amber-700'
                                 : 'bg-slate-100 text-slate-700'
                             }`}
                           >
-                            {inst.status}
+                            {installmentStatusLabel(inst.status)}
                           </span>
                         </td>
                       </tr>

@@ -18,6 +18,7 @@ import {
 } from 'recharts';
 import { apiRequest, downloadExcelFile, formatMoney } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { paymentMethodLabel } from '../utils/labels';
 
 interface DashboardData {
   date: string;
@@ -301,7 +302,9 @@ export const DashboardPage: React.FC = () => {
                   <div className="font-bold text-sm text-emerald-700">
                     +{formatMoney(p.amount, sym)}
                   </div>
-                  <div className="text-[11px] text-slate-400">{p.paymentMethod}</div>
+                  <div className="text-[11px] text-slate-400">
+                    {paymentMethodLabel(p.paymentMethod)}
+                  </div>
                 </div>
               </div>
             ))}

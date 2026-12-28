@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle, Download, Plus, Wallet } from 'lucide-react';
 import { apiRequest, downloadExcelFile, formatMoney } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { cashMovementTypeLabel } from '../utils/labels';
 
 interface CashBox {
   id: string;
@@ -209,7 +210,8 @@ export const CashRegisterPage: React.FC = () => {
                   {box.movements.map((m) => (
                     <div key={m.id} className="flex justify-between">
                       <span>
-                        <strong className="uppercase">{m.type}</strong> — {m.description}
+                        <strong className="uppercase">{cashMovementTypeLabel(m.type)}</strong> —{' '}
+                        {m.description}
                       </span>
                       <span className="font-semibold">{formatMoney(m.amount, sym)}</span>
                     </div>

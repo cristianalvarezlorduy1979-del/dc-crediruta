@@ -215,7 +215,9 @@ export const SettingsPage: React.FC = () => {
                 <td className="px-4 py-3 font-semibold">{u.name}</td>
                 <td className="px-4 py-3 text-slate-600">{u.email}</td>
                 <td className="px-4 py-3">
-                  <span className="px-2 py-0.5 rounded bg-slate-100 text-xs font-semibold">{u.role}</span>
+                  <span className="px-2 py-0.5 rounded bg-slate-100 text-xs font-semibold">
+                    {u.role === 'ADMIN' ? 'Administrador' : 'Cobrador'}
+                  </span>
                 </td>
                 <td className="px-4 py-3">
                   <span

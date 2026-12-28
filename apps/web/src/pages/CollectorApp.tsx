@@ -37,6 +37,11 @@ import {
   optimizeStopsByProximity,
   TravelMode,
 } from '../utils/routing';
+import {
+  cashBoxStatusLabel,
+  cashMovementTypeLabel,
+  interestTypeLabel,
+} from '../utils/labels';
 
 type CollectorTab = 'route' | 'loans' | 'overdue' | 'clients' | 'cash';
 
@@ -982,8 +987,9 @@ export const CollectorApp: React.FC = () => {
                     <div className="font-extrabold text-sm text-slate-900">{l.code}</div>
                     <div className="text-xs font-semibold text-slate-700">{l.client.fullName}</div>
                     <div className="text-[11px] text-slate-500">
-                      {l.interestType} {l.interestRate}% • {freqLabel[l.frequency] || l.frequency} •{' '}
-                      {l.paidInstallments}/{l.termCount} cuotas
+                      {interestTypeLabel(l.interestType)} {l.interestRate}% •{' '}
+                      {freqLabel[l.frequency] || l.frequency} • {l.paidInstallments}/{l.termCount}{' '}
+                      cuotas
                     </div>
                   </div>
                   <span
@@ -1246,7 +1252,7 @@ export const CollectorApp: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-slate-300">Efectivo Esperado en Caja</span>
                     <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300">
-                      {cashBox.status}
+                      {cashBoxStatusLabel(cashBox.status)}
                     </span>
                   </div>
                   <div className="text-3xl font-extrabold">
@@ -1310,7 +1316,9 @@ export const CollectorApp: React.FC = () => {
                       className="flex items-center justify-between text-xs py-2 border-b border-slate-100 last:border-0"
                     >
                       <div className="min-w-0 pr-2">
-                        <div className="font-bold text-blue-700 text-[10px]">{m.type}</div>
+                        <div className="font-bold text-blue-700 text-[10px]">
+                          {cashMovementTypeLabel(m.type)}
+                        </div>
                         <div className="text-slate-700 truncate">{m.description}</div>
                       </div>
                       <div className="font-bold text-slate-900 shrink-0">
