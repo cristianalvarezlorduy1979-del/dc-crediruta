@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   Banknote,
   Calculator,
   CheckCircle2,
+  Compass,
   DollarSign,
   Eye,
   EyeOff,
@@ -18,6 +21,7 @@ import {
   Phone,
   Plus,
   RefreshCw,
+  Route as RouteIcon,
   Search,
   UserPlus,
   Users,
@@ -28,6 +32,11 @@ import { apiRequest, formatMoney } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { InstallAppBanner } from '../components/InstallAppBanner';
 import { PhotoCaptureField } from '../components/PhotoCaptureField';
+import {
+  buildGoogleMapsRouteUrls,
+  optimizeStopsByProximity,
+  TravelMode,
+} from '../utils/routing';
 
 type CollectorTab = 'route' | 'loans' | 'overdue' | 'clients' | 'cash';
 
@@ -331,6 +340,24 @@ export const CollectorApp: React.FC = () => {
   const [expenseDesc, setExpenseDesc] = useState('');
   const [showCloseBox, setShowCloseBox] = useState(false);
   const [declaredCash, setDeclaredCash] = useState('');
+
+  // Enrutador de cobros (Google Maps multi-parada + optimización GPS)
+  const [showRoutePlanner, setShowRoutePlanner] = useState(false);
+  const [plannedStops, setPlannedStops] = useState<
+    {
+      clientId: string;
+      loanId: string;
+      name: string;
+      address: string;
+      latitude?: number | null;
+      longitude?: number | null;
+      selected: boolean;
+      overdueCount: number;
+    }[]
+  >([]);
+  const [travelMode, setTravelMode] = useState<TravelMode>('driving');
+  const [currentOrigin, setCurrentOrigin] = useState<{ lat: number; lng: number } | null>(null);
+  const [optimizedDistanceKm, setOptimizedDistanceKm] = useState<number | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -653,6 +680,89 @@ export const CollectorApp: React.FC = () => {
     MONTHLY: 'Mensual',
   };
 
+  const openRoutePlanner = () => {
+    if (!agenda || agenda.items.length === 0) {
+      showToast('No hay clientes pendientes en tu ruta de hoy para enrutar.');
+      return;
+    }
+    // Evitar clientes duplicados si un mismo cliente tiene 2 préstamos activos
+    const seen = new Set<string>();
+    const stops = agenda.items
+      .filter((item) => {
+        if (seen.has(item.client.id)) return false;
+        seen.add(item.client.id);
+        return true;
+      })
+      .map((item) => ({
+        clientId: item.client.id,
+        loanId: item.loanId,
+        name: item.client.fullName,
+        address: item.client.address,
+        latitude: item.client.latitude,
+        longitude: item.client.longitude,
+        selected: true,
+        overdueCount: item.overdueCount,
+      }));
+    setPlannedStops(stops);
+    setOptimizedDistanceKm(null);
+    setShowRoutePlanner(true);
+  };
+
+  const movePlannedStop = (idx: number, delta: -1 | 1) => {
+    const next = [...plannedStops];
+    const target = idx + delta;
+    if (target < 0 || target >= next.length) return;
+    [next[idx], next[target]] = [next[target], next[idx]];
+    setPlannedStops(next);
+  };
+
+  const handleOptimizeRouteByGps = () => {
+    captureGps((lat, lng) => {
+      setCurrentOrigin({ lat, lng });
+      const selected = plannedStops.filter((s) => s.selected);
+      const unselected = plannedStops.filter((s) => !s.selected);
+      const { ordered, totalDistanceKm } = optimizeStopsByProximity(
+        selected.map((s) => ({ ...s, id: s.clientId, label: s.name })),
+        lat,
+        lng
+      );
+      setPlannedStops([...ordered, ...unselected]);
+      setOptimizedDistanceKm(totalDistanceKm);
+      showToast('Ruta ordenada automáticamente por cercanía GPS');
+    });
+  };
+
+  const handleSavePlannedOrder = async () => {
+    const routeId = routes[0]?.id;
+    if (!routeId) {
+      showToast('No hay una ruta principal asignada para guardar el orden.');
+      return;
+    }
+    try {
+      await apiRequest(`/routes/${routeId}/order`, {
+        method: 'PUT',
+        body: JSON.stringify({ clientIds: plannedStops.map((s) => s.clientId) }),
+      });
+      showToast('Orden de visitas guardado en tu ruta');
+      loadCurrentTab();
+    } catch (err) {
+      showToast((err as Error).message);
+    }
+  };
+
+  const selectedRouteLegs = buildGoogleMapsRouteUrls(
+    plannedStops
+      .filter((s) => s.selected)
+      .map((s) => ({
+        id: s.clientId,
+        label: s.name,
+        address: s.address,
+        latitude: s.latitude,
+        longitude: s.longitude,
+      })),
+    { origin: currentOrigin, travelMode }
+  );
+
   const activeRouteTitle =
     routes.length > 0 ? routes.map((r) => r.name).join(' • ') : 'Ruta asignada';
 
@@ -736,6 +846,17 @@ export const CollectorApp: React.FC = () => {
                 <Plus className="w-4 h-4" /> Nuevo Préstamo
               </button>
             </div>
+
+            {/* Botón Enrutador Google Maps */}
+            {agenda && agenda.items.length > 0 && (
+              <button
+                onClick={openRoutePlanner}
+                className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-blue-600 to-emerald-600 hover:from-indigo-700 hover:to-emerald-700 text-white text-xs font-extrabold tracking-wide flex items-center justify-center gap-2 shadow-md"
+              >
+                <RouteIcon className="w-4 h-4" />
+                Enrutar Clientes del Día en Google Maps ({agenda.totalStops})
+              </button>
+            )}
 
             {agenda && agenda.items.length === 0 && (
               <div className="bg-white rounded-2xl p-8 text-center text-slate-500 text-sm border border-slate-200">
@@ -1438,6 +1559,161 @@ export const CollectorApp: React.FC = () => {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Modal Enrutador Google Maps */}
+      {showRoutePlanner && (
+        <div className="fixed inset-0 z-50 bg-slate-950/65 flex items-end justify-center">
+          <div className="bg-white rounded-t-3xl max-w-lg w-full p-5 space-y-3.5 shadow-2xl max-h-[92dvh] flex flex-col">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <RouteIcon className="w-5 h-5 text-blue-600" />
+                  Enrutador del Día (Google Maps)
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Selecciona clientes, optimiza por GPS y abre el recorrido guiado en Google Maps
+                </p>
+              </div>
+              <button type="button" onClick={() => setShowRoutePlanner(false)}>
+                <X className="w-5 h-5 text-slate-400" />
+              </button>
+            </div>
+
+            {/* Selector de transporte + botón optimizar */}
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                { id: 'two-wheeler' as const, label: '🏍️ Moto' },
+                { id: 'driving' as const, label: '🚗 Carro' },
+                { id: 'walking' as const, label: '🚶 A pie' },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setTravelMode(m.id)}
+                  className={`py-2 rounded-xl border text-xs font-bold ${
+                    travelMode === m.id
+                      ? 'bg-slate-900 border-slate-900 text-white'
+                      : 'border-slate-200 text-slate-700 bg-slate-50'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleOptimizeRouteByGps}
+                className="flex-1 py-2.5 px-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-bold flex items-center justify-center gap-1.5"
+              >
+                <Compass className="w-4 h-4" /> Optimizar por Cercanía GPS
+              </button>
+              <button
+                type="button"
+                onClick={handleSavePlannedOrder}
+                className="px-3 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold"
+              >
+                Guardar Orden
+              </button>
+            </div>
+
+            {optimizedDistanceKm !== null && (
+              <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold text-center">
+                Orden optimizado desde tu ubicación actual • Recorrido estimado: ~
+                {optimizedDistanceKm} km
+              </div>
+            )}
+
+            {/* Lista de paradas seleccionables y reordenables */}
+            <div className="flex-1 overflow-y-auto space-y-2 pr-0.5 min-h-[140px]">
+              {plannedStops.map((s, idx) => (
+                <div
+                  key={s.clientId}
+                  className={`flex items-center gap-2.5 p-2.5 rounded-xl border ${
+                    s.selected ? 'border-blue-200 bg-blue-50/30' : 'border-slate-200 bg-slate-50 opacity-60'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={s.selected}
+                    onChange={() =>
+                      setPlannedStops((prev) =>
+                        prev.map((item, i) =>
+                          i === idx ? { ...item, selected: !item.selected } : item
+                        )
+                      )
+                    }
+                    className="w-4 h-4 accent-blue-600 shrink-0"
+                  />
+                  <span className="w-6 h-6 rounded-full bg-blue-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                    {idx + 1}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-xs font-bold text-slate-900 truncate">{s.name}</div>
+                    <div className="text-[11px] text-slate-500 truncate">{s.address}</div>
+                  </div>
+                  <span
+                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                      s.latitude && s.longitude
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : 'bg-amber-100 text-amber-700'
+                    }`}
+                  >
+                    {s.latitude && s.longitude ? 'GPS ✓' : 'Dir.'}
+                  </span>
+                  <div className="flex flex-col gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => movePlannedStop(idx, -1)}
+                      className="p-0.5 rounded border border-slate-200 bg-white disabled:opacity-30"
+                    >
+                      <ArrowUp className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === plannedStops.length - 1}
+                      onClick={() => movePlannedStop(idx, 1)}
+                      className="p-0.5 rounded border border-slate-200 bg-white disabled:opacity-30"
+                    >
+                      <ArrowDown className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Botones de lanzamiento a Google Maps (automáticamente divididos en tramos si >10 paradas) */}
+            <div className="space-y-2 pt-2 border-t border-slate-100">
+              {selectedRouteLegs.length === 0 ? (
+                <div className="text-center text-xs text-amber-700 py-2">
+                  Selecciona al menos 1 cliente para generar la ruta en Google Maps.
+                </div>
+              ) : (
+                selectedRouteLegs.map((leg) => (
+                  <a
+                    key={leg.label}
+                    href={leg.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-sm"
+                  >
+                    <MapPin className="w-4 h-4" /> {leg.label} en Google Maps
+                  </a>
+                ))
+              )}
+              <button
+                type="button"
+                onClick={() => setShowRoutePlanner(false)}
+                className="w-full py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
