@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Banknote,
+  Calculator,
   CheckCircle2,
   DollarSign,
   Eye,
@@ -17,6 +19,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  UserPlus,
   Users,
   Wallet,
   X,
@@ -26,7 +29,31 @@ import { useAuth } from '../context/AuthContext';
 import { InstallAppBanner } from '../components/InstallAppBanner';
 import { PhotoCaptureField } from '../components/PhotoCaptureField';
 
-type CollectorTab = 'route' | 'overdue' | 'clients' | 'cash';
+type CollectorTab = 'route' | 'loans' | 'overdue' | 'clients' | 'cash';
+
+interface LoanItem {
+  id: string;
+  code: string;
+  principal: number;
+  interestRate: number;
+  interestType: string;
+  frequency: string;
+  termCount: number;
+  totalAmount: number;
+  installmentAmount: number;
+  remainingAmount: number;
+  status: string;
+  paidInstallments: number;
+  overdueInstallments: number;
+  pendingLateFee: number;
+  client: { id: string; fullName: string; phone: string };
+}
+
+interface LoanSimResult {
+  totalInterest: number;
+  totalAmount: number;
+  installmentAmount: number;
+}
 
 interface AgendaItem {
   loanId: string;
@@ -237,6 +264,7 @@ export const CollectorApp: React.FC = () => {
 
   // Data states
   const [agenda, setAgenda] = useState<AgendaResponse | null>(null);
+  const [loans, setLoans] = useState<LoanItem[]>([]);
   const [overdue, setOverdue] = useState<{ totalLate: number; items: OverdueItem[] }>({
     totalLate: 0,
     items: [],
@@ -274,6 +302,29 @@ export const CollectorApp: React.FC = () => {
     idBackPhoto: '',
   });
 
+  const todayISO = new Date().toISOString().slice(0, 10);
+  const [showNewLoan, setShowNewLoan] = useState(false);
+  const [simResult, setSimResult] = useState<LoanSimResult | null>(null);
+  const [loanForm, setLoanForm] = useState({
+    clientId: '',
+    principal: '500',
+    interestRate: String(settings.defaultInterestRate || 20),
+    interestType: (settings.defaultInterestType || 'SIMPLE') as 'SIMPLE' | 'FRANCES',
+    frequency: 'DAILY' as 'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY',
+    termCount: '20',
+    lateFeeType: (settings.defaultLateFeeType || 'PERCENT_DAILY') as
+      | 'PERCENT_DAILY'
+      | 'PERCENT_INSTALLMENT'
+      | 'FIXED_DAILY'
+      | 'FIXED_INSTALLMENT',
+    lateFeeValue: String(settings.defaultLateFeeValue || 1),
+    graceDays: String(settings.defaultGraceDays || 1),
+    skipSundays: true,
+    startDate: todayISO,
+    notes: '',
+    deductFromCashRegister: true,
+  });
+
   const [baseAmount, setBaseAmount] = useState('1000');
   const [showExpense, setShowExpense] = useState(false);
   const [expenseAmount, setExpenseAmount] = useState('');
@@ -291,11 +342,22 @@ export const CollectorApp: React.FC = () => {
     setBusy(true);
     try {
       if (tab === 'route') {
-        const [ag, rList] = await Promise.all([
+        const [ag, rList, cList] = await Promise.all([
           apiRequest<AgendaResponse>('/routes/today-agenda'),
           apiRequest<{ id: string; name: string }[]>('/routes'),
+          apiRequest<ClientItem[]>('/clients'),
         ]);
         setAgenda(ag);
+        setRoutes(rList);
+        setClients(cList);
+      } else if (tab === 'loans') {
+        const [lList, cList, rList] = await Promise.all([
+          apiRequest<LoanItem[]>('/loans'),
+          apiRequest<ClientItem[]>('/clients'),
+          apiRequest<{ id: string; name: string }[]>('/routes'),
+        ]);
+        setLoans(lList);
+        setClients(cList);
         setRoutes(rList);
       } else if (tab === 'overdue') {
         const res = await apiRequest<{
@@ -508,6 +570,89 @@ export const CollectorApp: React.FC = () => {
     loadCurrentTab();
   };
 
+  const openNewLoanModal = async (preselectedClientId = '') => {
+    if (clients.length === 0) {
+      try {
+        const cList = await apiRequest<ClientItem[]>('/clients');
+        setClients(cList);
+      } catch {
+        // ignore
+      }
+    }
+    setSimResult(null);
+    setLoanForm((prev) => ({
+      ...prev,
+      clientId: preselectedClientId || prev.clientId || clients[0]?.id || '',
+      startDate: new Date().toISOString().slice(0, 10),
+    }));
+    setShowNewLoan(true);
+  };
+
+  const handleSimulateLoan = async () => {
+    try {
+      const res = await apiRequest<LoanSimResult>('/loans/simulate', {
+        method: 'POST',
+        body: JSON.stringify({
+          principal: Number(loanForm.principal),
+          interestRate: Number(loanForm.interestRate),
+          interestType: loanForm.interestType,
+          frequency: loanForm.frequency,
+          termCount: Number(loanForm.termCount),
+          startDate: loanForm.startDate,
+          skipSundays: loanForm.skipSundays,
+        }),
+      });
+      setSimResult(res);
+    } catch (err) {
+      showToast((err as Error).message);
+    }
+  };
+
+  const handleCreateLoan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!loanForm.clientId) {
+      showToast('Selecciona un cliente para crear el préstamo.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const created = await apiRequest<{ code: string }>('/loans', {
+        method: 'POST',
+        body: JSON.stringify({
+          clientId: loanForm.clientId,
+          routeId: routes[0]?.id || null,
+          principal: Number(loanForm.principal),
+          interestRate: Number(loanForm.interestRate),
+          interestType: loanForm.interestType,
+          frequency: loanForm.frequency,
+          termCount: Number(loanForm.termCount),
+          lateFeeType: loanForm.lateFeeType,
+          lateFeeValue: Number(loanForm.lateFeeValue),
+          graceDays: Number(loanForm.graceDays),
+          skipSundays: loanForm.skipSundays,
+          startDate: loanForm.startDate,
+          notes: loanForm.notes || undefined,
+          deductFromCashRegister: loanForm.deductFromCashRegister,
+        }),
+      });
+      setShowNewLoan(false);
+      setSimResult(null);
+      showToast(`Préstamo ${created.code} creado y desembolsado`);
+      loadCurrentTab();
+    } catch (err) {
+      showToast((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const freqLabel: Record<string, string> = {
+    DAILY: 'Diario',
+    WEEKLY: 'Semanal',
+    BIWEEKLY: 'Quincenal',
+    MONTHLY: 'Mensual',
+  };
+
   const activeRouteTitle =
     routes.length > 0 ? routes.map((r) => r.name).join(' • ') : 'Ruta asignada';
 
@@ -574,6 +719,22 @@ export const CollectorApp: React.FC = () => {
                   </div>
                 </div>
               </div>
+            </div>
+
+            {/* Acciones rápidas del cobrador en campo */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                onClick={() => setShowNewClient(true)}
+                className="py-2.5 px-3 rounded-xl bg-white border border-blue-200 text-blue-700 hover:bg-blue-50 text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
+              >
+                <UserPlus className="w-4 h-4" /> Nuevo Cliente
+              </button>
+              <button
+                onClick={() => openNewLoanModal()}
+                className="py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
+              >
+                <Plus className="w-4 h-4" /> Nuevo Préstamo
+              </button>
             </div>
 
             {agenda && agenda.items.length === 0 && (
@@ -674,7 +835,93 @@ export const CollectorApp: React.FC = () => {
           </>
         )}
 
-        {/* TAB 2: MOROSOS */}
+        {/* TAB 2: PRÉSTAMOS */}
+        {tab === 'loans' && (
+          <>
+            <button
+              onClick={() => openNewLoanModal()}
+              className="w-full py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-md"
+            >
+              <Plus className="w-5 h-5" /> Otorgar Nuevo Préstamo
+            </button>
+
+            {loans.length === 0 && (
+              <div className="bg-white rounded-2xl p-8 text-center text-slate-500 text-sm border border-slate-200">
+                No hay préstamos registrados en tu ruta aún.
+              </div>
+            )}
+
+            {loans.map((l) => (
+              <div
+                key={l.id}
+                className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-extrabold text-sm text-slate-900">{l.code}</div>
+                    <div className="text-xs font-semibold text-slate-700">{l.client.fullName}</div>
+                    <div className="text-[11px] text-slate-500">
+                      {l.interestType} {l.interestRate}% • {freqLabel[l.frequency] || l.frequency} •{' '}
+                      {l.paidInstallments}/{l.termCount} cuotas
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                      l.status === 'OVERDUE'
+                        ? 'bg-red-100 text-red-700'
+                        : l.status === 'PAID'
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : 'bg-blue-100 text-blue-700'
+                    }`}
+                  >
+                    {l.status === 'OVERDUE' ? 'EN MORA' : l.status === 'PAID' ? 'PAGADO' : 'ACTIVO'}
+                  </span>
+                </div>
+
+                <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-blue-600 rounded-full"
+                    style={{ width: `${Math.min(100, (l.paidInstallments / l.termCount) * 100)}%` }}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between pt-1 text-xs">
+                  <div>
+                    <span className="text-slate-500">Cuota: </span>
+                    <strong className="text-slate-900">{formatMoney(l.installmentAmount, sym)}</strong>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-slate-500">Saldo: </span>
+                    <strong className="text-slate-900">{formatMoney(l.remainingAmount, sym)}</strong>
+                  </div>
+                </div>
+
+                {l.status !== 'PAID' && (
+                  <button
+                    onClick={() => {
+                      setPayTarget({
+                        loanId: l.id,
+                        loanCode: l.code,
+                        clientName: l.client.fullName,
+                        clientPhone: l.client.phone,
+                        remainingAmount: l.remainingAmount,
+                        suggestedAmount: l.installmentAmount,
+                      });
+                      setPayAmount(String(l.installmentAmount));
+                      setPayMethod('CASH');
+                      setPayNotes('');
+                    }}
+                    className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1"
+                  >
+                    <DollarSign className="w-4 h-4" /> Registrar Abono
+                  </button>
+                )}
+              </div>
+            ))}
+          </>
+        )}
+
+        {/* TAB 3: MOROSOS */}
         {tab === 'overdue' && (
           <>
             <div className="bg-red-600 text-white rounded-2xl p-4 shadow-md">
@@ -771,27 +1018,25 @@ export const CollectorApp: React.FC = () => {
           </>
         )}
 
-        {/* TAB 3: CLIENTES */}
+        {/* TAB 4: CLIENTES */}
         {tab === 'clients' && (
           <>
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && loadCurrentTab()}
-                  placeholder="Buscar cliente de mi ruta..."
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-slate-200 text-sm"
-                />
-              </div>
-              <button
-                onClick={() => setShowNewClient(true)}
-                className="px-3.5 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm"
-                title="Registrar cliente"
-              >
-                <Plus className="w-5 h-5" />
-              </button>
+            <button
+              onClick={() => setShowNewClient(true)}
+              className="w-full py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-md"
+            >
+              <UserPlus className="w-5 h-5" /> Registrar Nuevo Cliente (con 3 fotos)
+            </button>
+
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && loadCurrentTab()}
+                placeholder="Buscar cliente por nombre, cédula o teléfono..."
+                className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-slate-200 text-sm"
+              />
             </div>
 
             {clients.map((c) => (
@@ -799,9 +1044,19 @@ export const CollectorApp: React.FC = () => {
                 key={c.id}
                 className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2"
               >
-                <div className="font-bold text-sm text-slate-900">{c.fullName}</div>
-                <div className="text-xs text-slate-500">
-                  Doc: {c.documentId} • Tel: {c.phone}
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-sm text-slate-900">{c.fullName}</div>
+                    <div className="text-xs text-slate-500">
+                      Doc: {c.documentId} • Tel: {c.phone}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => openNewLoanModal(c.id)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Préstamo
+                  </button>
                 </div>
                 <div className="text-xs text-slate-500">{c.address}</div>
                 <div className="flex items-center justify-between pt-2 border-t border-slate-100">
@@ -949,10 +1204,11 @@ export const CollectorApp: React.FC = () => {
         )}
       </main>
 
-      {/* Native-Style Bottom Tab Bar */}
-      <nav className="fixed bottom-0 inset-x-0 max-w-lg mx-auto z-20 bg-white border-t border-slate-200 grid grid-cols-4 py-1.5 shadow-lg">
+      {/* Native-Style Bottom Tab Bar (5 pestañas) */}
+      <nav className="fixed bottom-0 inset-x-0 max-w-lg mx-auto z-20 bg-white border-t border-slate-200 grid grid-cols-5 py-1.5 shadow-lg">
         {[
           { id: 'route' as const, label: 'Ruta Hoy', icon: Navigation },
+          { id: 'loans' as const, label: 'Préstamos', icon: Banknote },
           { id: 'overdue' as const, label: 'Morosos', icon: AlertTriangle },
           { id: 'clients' as const, label: 'Clientes', icon: Users },
           { id: 'cash' as const, label: 'Caja', icon: Wallet },
@@ -963,7 +1219,7 @@ export const CollectorApp: React.FC = () => {
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className={`flex flex-col items-center gap-0.5 py-1 text-[11px] font-bold transition-colors ${
+              className={`flex flex-col items-center gap-0.5 py-1 text-[10px] font-bold transition-colors ${
                 active ? 'text-blue-600' : 'text-slate-400'
               }`}
             >
@@ -973,6 +1229,217 @@ export const CollectorApp: React.FC = () => {
           );
         })}
       </nav>
+
+      {/* Modal Nuevo Préstamo en Campo */}
+      {showNewLoan && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-end justify-center">
+          <form
+            onSubmit={handleCreateLoan}
+            className="bg-white rounded-t-3xl max-w-lg w-full p-5 space-y-3 shadow-2xl max-h-[92dvh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-slate-900">Crear Nuevo Préstamo</h3>
+              <button type="button" onClick={() => setShowNewLoan(false)}>
+                <X className="w-5 h-5 text-slate-400" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Cliente *</label>
+              <select
+                required
+                value={loanForm.clientId}
+                onChange={(e) => setLoanForm({ ...loanForm, clientId: e.target.value })}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+              >
+                <option value="">Selecciona un cliente...</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.fullName} — {c.documentId}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Capital ({sym}) *
+                </label>
+                <input
+                  type="number"
+                  required
+                  min="1"
+                  step="0.01"
+                  value={loanForm.principal}
+                  onChange={(e) => setLoanForm({ ...loanForm, principal: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Interés (%) *
+                </label>
+                <input
+                  type="number"
+                  required
+                  min="0"
+                  step="0.1"
+                  value={loanForm.interestRate}
+                  onChange={(e) => setLoanForm({ ...loanForm, interestRate: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Tipo de Interés
+                </label>
+                <select
+                  value={loanForm.interestType}
+                  onChange={(e) =>
+                    setLoanForm({
+                      ...loanForm,
+                      interestType: e.target.value as 'SIMPLE' | 'FRANCES',
+                    })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                >
+                  <option value="SIMPLE">Simple (fijo)</option>
+                  <option value="FRANCES">Francés (saldo)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Frecuencia
+                </label>
+                <select
+                  value={loanForm.frequency}
+                  onChange={(e) =>
+                    setLoanForm({
+                      ...loanForm,
+                      frequency: e.target.value as 'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY',
+                    })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                >
+                  <option value="DAILY">Diario</option>
+                  <option value="WEEKLY">Semanal</option>
+                  <option value="BIWEEKLY">Quincenal</option>
+                  <option value="MONTHLY">Mensual</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Número de Cuotas *
+                </label>
+                <input
+                  type="number"
+                  required
+                  min="1"
+                  max="365"
+                  value={loanForm.termCount}
+                  onChange={(e) => setLoanForm({ ...loanForm, termCount: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Fecha Inicio
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={loanForm.startDate}
+                  onChange={(e) => setLoanForm({ ...loanForm, startDate: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5 text-xs text-slate-700">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={loanForm.skipSundays}
+                  onChange={(e) => setLoanForm({ ...loanForm, skipSundays: e.target.checked })}
+                />
+                Omitir domingos en las cuotas
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={loanForm.deductFromCashRegister}
+                  onChange={(e) =>
+                    setLoanForm({ ...loanForm, deductFromCashRegister: e.target.checked })
+                  }
+                />
+                Descontar desembolso de mi caja diaria abierta
+              </label>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSimulateLoan}
+              className="w-full py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5"
+            >
+              <Calculator className="w-4 h-4" /> Simular Cuotas antes de Guardar
+            </button>
+
+            {simResult && (
+              <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 grid grid-cols-3 gap-2 text-center">
+                <div>
+                  <div className="text-[10px] text-blue-700">Interés</div>
+                  <div className="font-extrabold text-xs text-blue-950">
+                    {formatMoney(simResult.totalInterest, sym)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-blue-700">Total a Pagar</div>
+                  <div className="font-extrabold text-xs text-blue-950">
+                    {formatMoney(simResult.totalAmount, sym)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-blue-700">Cuota</div>
+                  <div className="font-extrabold text-xs text-emerald-700">
+                    {formatMoney(simResult.installmentAmount, sym)}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <input
+              placeholder="Nota / observación (opcional)"
+              value={loanForm.notes}
+              onChange={(e) => setLoanForm({ ...loanForm, notes: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            />
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowNewLoan(false)}
+                className="flex-1 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="flex-1 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold disabled:opacity-60"
+              >
+                {busy ? 'Guardando...' : 'Desembolsar'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Modal Cobro */}
       {payTarget && (
