@@ -52,18 +52,19 @@ export const ClientsPage: React.FC = () => {
   const [photoModal, setPhotoModal] = useState<ClientPhotosDetail | null>(null);
   const [savingPhotos, setSavingPhotos] = useState(false);
 
-  const [form, setForm] = useState({
+  const emptyClientForm = {
     fullName: '',
     documentId: '',
     phone: '',
     address: '',
     referenceNotes: '',
     routeId: '',
-    creditLimit: '5000',
     housePhoto: '',
     idFrontPhoto: '',
     idBackPhoto: '',
-  });
+  };
+
+  const [form, setForm] = useState(emptyClientForm);
 
   const loadData = async () => {
     const qs = new URLSearchParams();
@@ -103,22 +104,10 @@ export const ClientsPage: React.FC = () => {
         body: JSON.stringify({
           ...form,
           routeId: form.routeId || null,
-          creditLimit: Number(form.creditLimit),
         }),
       });
       setShowModal(false);
-      setForm({
-        fullName: '',
-        documentId: '',
-        phone: '',
-        address: '',
-        referenceNotes: '',
-        routeId: '',
-        creditLimit: '5000',
-        housePhoto: '',
-        idFrontPhoto: '',
-        idBackPhoto: '',
-      });
+      setForm(emptyClientForm);
       loadData();
     } catch (err) {
       setError((err as Error).message);
@@ -165,12 +154,13 @@ export const ClientsPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Directorio de Clientes</h1>
           <p className="text-sm text-slate-500">
-            Administra clientes, expediente fotográfico (casa + cédula ambos lados), rutas y cupos
+            Administra clientes, expediente fotográfico (casa + cédula ambos lados) y rutas
           </p>
         </div>
         <button
           onClick={() => {
             setError('');
+            setForm(emptyClientForm);
             setShowModal(true);
           }}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm"
@@ -223,7 +213,7 @@ export const ClientsPage: React.FC = () => {
               <th className="px-4 py-3">Cliente</th>
               <th className="px-4 py-3">Documento / Tel.</th>
               <th className="px-4 py-3">Ruta / Orden</th>
-              <th className="px-4 py-3">Cupo / Saldo</th>
+              <th className="px-4 py-3">Saldo Activo</th>
               <th className="px-4 py-3">Estado</th>
               <th className="px-4 py-3 text-right">Acciones</th>
             </tr>
@@ -265,13 +255,8 @@ export const ClientsPage: React.FC = () => {
                     <div className="font-medium text-slate-800">{c.route?.name || 'Sin ruta'}</div>
                     <div className="text-xs text-slate-400">Parada #{c.routeOrder}</div>
                   </td>
-                  <td className="px-4 py-3">
-                    <div className="font-semibold">
-                      {formatMoney(activeDebt, settings.currencySymbol)}
-                    </div>
-                    <div className="text-xs text-slate-400">
-                      Cupo: {formatMoney(c.creditLimit, settings.currencySymbol)}
-                    </div>
+                  <td className="px-4 py-3 font-semibold">
+                    {formatMoney(activeDebt, settings.currencySymbol)}
                   </td>
                   <td className="px-4 py-3">
                     {c.blocked ? (
@@ -387,36 +372,22 @@ export const ClientsPage: React.FC = () => {
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Ruta asignada
-                  </label>
-                  <select
-                    value={form.routeId}
-                    onChange={(e) => setForm({ ...form, routeId: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                  >
-                    <option value="">Sin ruta</option>
-                    {routes.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Cupo máximo
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    value={form.creditLimit}
-                    onChange={(e) => setForm({ ...form, creditLimit: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  Ruta asignada
+                </label>
+                <select
+                  value={form.routeId}
+                  onChange={(e) => setForm({ ...form, routeId: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                >
+                  <option value="">Sin ruta</option>
+                  {routes.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">
