@@ -45,7 +45,7 @@ export const Layout: React.FC = () => {
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 bg-slate-900 text-slate-100 flex flex-col transform transition-transform duration-200 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 w-64 bg-slate-900 text-slate-100 flex flex-col transform transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -95,20 +95,11 @@ export const Layout: React.FC = () => {
           })}
         </nav>
 
-        <div className="p-3 border-t border-slate-800 space-y-3">
+        <div className="p-3 border-t border-slate-800 space-y-2.5">
           <InstallAppBanner />
-          <div className="flex items-center justify-between gap-2 px-1">
-            <div className="min-w-0">
-              <div className="text-sm font-semibold truncate">{user?.name}</div>
-              <div className="text-xs text-slate-400 truncate">Administrador</div>
-            </div>
-            <button
-              onClick={logout}
-              title="Cerrar sesión"
-              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+          <div className="px-1">
+            <div className="text-sm font-semibold truncate">{user?.name}</div>
+            <div className="text-xs text-slate-400 truncate">Administrador</div>
           </div>
         </div>
       </aside>
@@ -131,10 +122,14 @@ export const Layout: React.FC = () => {
           </div>
           <div className="flex items-center gap-2.5">
             <InstallAppBanner compact />
-            <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              En línea
-            </span>
+            <button
+              type="button"
+              onClick={logout}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Cerrar sesión</span>
+            </button>
           </div>
         </header>
 
